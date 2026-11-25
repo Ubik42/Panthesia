@@ -13,7 +13,7 @@
 - 总览图：歌曲没有封面图片时，引擎用 `probe` 的钢琴卷帘缩略图画一张 480×300 总览（按清单的手别着色；单轨时以中央 C 分高低两色），缓存在数据目录 `cache/overviews/`，以音乐文件路径、大小、修改时间与演奏版本为键。主页卡片（`songSummaries` 的 `cover`）与详情页（`songSummary` 的 `overview`）都使用。
 - 主页按每组 24 首分批读取歌曲资料，先出现的卡片先填好；`songSummaries` 单次上限 64 → 400。最近列表上限 30 → 300。
 - 曲目：周杰伦 126 首（每个文件夹取与文件夹同名的 MIDI，否则带“钢琴”的版本，否则第一个）与 KAIRCI ACG 100 首加入真实资料的最近列表，排在原有 12 首之后（改前备份在 `work/user-data-backup/recent-files-20261125.json`）。
-- 专辑图：`work/covers/fetch_covers.py` 用 iTunes Search API 按艺人与曲名匹配，只在艺人或曲名对得上时采用；周杰伦写到歌曲文件夹的 `cover.jpg`，ACG 写成与 MIDI 同名的 `.jpg`（同一文件夹有多首）；写过的文件都记在 `work/covers/result.json`，可据此删除。没有匹配的显示总览图。
+- 专辑图：`work/covers/fetch_covers.py` 用 iTunes Search API 按艺人与曲名匹配，只在艺人或曲名对得上时采用；周杰伦写到歌曲文件夹的 `cover.jpg`，ACG 写成与 MIDI 同名的 `.jpg`（同一文件夹有多首）；写过的文件都记在 `work/covers/result.json`，可据此删除。没有匹配的显示总览图。结果：226 首中周杰伦 63 首、ACG 73 首有专辑图；另有 12 首 ACG 只按曲名对上了别人的翻唱或同名曲，已删掉这 12 张；78 首未匹配。ACG 的部分文件名是 NFD 形式的 Unicode（来自 macOS），比较曲名前需先转成 NFC。
 - 检查：`cargo check`、`npm run build`；调试服务上确认总览图生成与封面读取。
 
 ## 2026-11-24 · 白键触点随手的位置往里滑（按键手指蜷缩 −65%）；相邻手指连带运动
