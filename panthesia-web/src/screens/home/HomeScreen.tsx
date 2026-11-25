@@ -120,7 +120,8 @@ export function HomeScreen({
     }, 120);
     return () => window.clearTimeout(timer);
   }, [query, folder?.scannedAt]);
-  const paths = recent.filter((file) => file.exists).map((file) => file.path).join("\n");
+  // The cards shown: search results (the first 48) while searching, else the recent files.
+  const paths = (found ? found.slice(0, 48).map((item) => item.path) : recent.filter((file) => file.exists).map((file) => file.path)).join("\n");
   useEffect(() => {
     if (!paths || disabled) return;
     let current = true;
@@ -130,7 +131,7 @@ export function HomeScreen({
       const all = paths.split("\n");
       for (let i = 0; i < all.length && current; i += 24) {
         const value = await api.command<Record<string, Brief>>({ type: "songSummaries", paths: all.slice(i, i + 24) }).catch(() => null);
-        if (value && current) setBriefs((before) => (i === 0 ? value : { ...before, ...value }));
+        if (value && current) setBriefs((before) => ({ ...before, ...value }));
       }
     })();
     return () => {
@@ -223,6 +224,7 @@ export function HomeScreen({
                     pending={pending === item.path}
                     disabled={busy}
                     marks={FOUND_MARKS.map(([key, label]) => [label, item.materials.includes(key)])}
+                    cover={briefs[item.path]?.cover}
                     open={choose}
                     play={(path) => choose(path, true)}
                   />

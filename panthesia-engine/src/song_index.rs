@@ -14,7 +14,9 @@ const CONFIG: &str = "song-index.json";
 pub const INDEX_FOLDER: &str = "索引库";
 const MUSIC: &[&str] = &["mid", "midi", "kar", "musicxml", "mxl", "abc"];
 /// Folders that hold tool intermediates rather than songs.
-const SKIP_DIRS: &[&str] = &["runs", "node_modules", "__pycache__"];
+/// Folders that hold tool work, not songs: a transcription project (`转录`, with its runs,
+/// exports and stems), build and cache folders.
+const SKIP_DIRS: &[&str] = &["runs", "node_modules", "__pycache__", "转录"];
 const FILE_LIMIT: usize = 400_000;
 const RESULT_LIMIT: usize = 200;
 
@@ -121,6 +123,10 @@ pub fn scan(root: &Path) -> Vec<Entry> {
             .unwrap_or_default()
     };
     let mut covered: HashSet<PathBuf> = HashSet::new();
+    // A song folder (one with a manifest) holds that song's files: its other MIDI versions and
+    // any folders inside belong to the song, not to the list of songs.
+    let song_dirs: HashSet<PathBuf> = manifests.iter().filter_map(|p| p.parent().map(Path::to_path_buf)).filter(|d| d != root).collect();
+    let in_song = |path: &Path| path.ancestors().skip(1).take_while(|d| *d != root).any(|d| song_dirs.contains(d));
     let mut entries = Vec::new();
     for path in manifests {
         let Ok(found) = manifest_store::read(&path) else { continue };
@@ -154,7 +160,7 @@ pub fn scan(root: &Path) -> Vec<Entry> {
         entries.push(e);
     }
     for path in music {
-        if covered.contains(&path) {
+        if covered.contains(&path) || in_song(&path) {
             continue;
         }
         let title = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
