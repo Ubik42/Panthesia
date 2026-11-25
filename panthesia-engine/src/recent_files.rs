@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 const FILE: &str = "recent-files.json";
-const LIMIT: usize = 30;
+const LIMIT: usize = 300;
 static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

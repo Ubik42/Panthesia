@@ -250,7 +250,10 @@ impl Engine {
         let data = self.data.clone();
         self.tasks.run("读取歌曲资料", None, move |token| {
             token.stage("reading")?;
-            let (mut summary, _) = song_summary::summarize(&path, true)?;
+            let (mut summary, song) = song_summary::summarize(&path, true)?;
+            if cover_path(&summary).is_null() {
+                summary["overview"] = json!(overview(&data, &song));
+            }
             add_generators(&mut summary, &data);
             summary["tool"] = tool_status(&data);
             Ok(summary)
@@ -259,15 +262,20 @@ impl Engine {
 
     /// Facts, material marks and cover picture for several songs (the start page's recent list).
     pub(crate) fn song_summaries(&self, paths: Vec<PathBuf>) -> Result<Value, String> {
+        let data = self.data.clone();
         self.tasks.run("读取最近的歌曲", None, move |token| {
             let mut out = Map::new();
-            for path in paths.into_iter().take(64) {
+            for path in paths.into_iter().take(400) {
                 token.check()?;
                 let key = path.to_string_lossy().to_string();
                 let value = match song_summary::summarize(&path, true) {
-                    Ok((summary, _)) => {
+                    Ok((summary, song)) => {
+                        let cover = match cover_path(&summary) {
+                            Value::Null => overview(&data, &song).map_or(Value::Null, |p| json!(p)),
+                            found => found,
+                        };
                         let has = |kind: &str| summary["materials"].as_array().is_some_and(|all| all.iter().any(|m| m["kind"] == kind && m["items"].as_array().is_some_and(|i| i.iter().any(|i| i["state"] != "missing" && i["state"] != "found"))));
-                        json!({"facts": summary["facts"], "cover": cover_path(&summary), "has": {
+                        json!({"facts": summary["facts"], "cover": cover, "has": {
                             "performance": has("performance"), "score": has("musicxml") || has("abc") || has("paper"),
                             "audio": has("source"), "vocals": has("vocals"), "accompaniment": has("accompaniment"),
                         }})
@@ -566,6 +574,25 @@ fn mix(stems: &[PathBuf], target: &Path) -> Result<(), String> {
     }
     atomic_file::write(target, &out).map_err(|e| format!("伴奏无法写入：{e}"))
 }
+
+/// A picture for a song without a cover: an overview of its notes (piano roll, coloured by hand
+/// when the manifest assigns them), drawn once and kept under the data root, keyed by the music
+/// file, its size and time and the performance shown.
+pub(crate) fn overview(data: &std::path::Path, song: &song_summary::Song) -> Option<PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let meta = std::fs::metadata(&song.music).ok()?;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    (OVERVIEW_VERSION, &song.music, meta.len(), meta.modified().ok(), &song.performance).hash(&mut hasher);
+    let path = data.join("cache").join("overviews").join(format!("{:016x}.png", hasher.finish()));
+    if path.is_file() {
+        return Some(path);
+    }
+    let manifest = song.located.as_ref().map(|found| &found.manifest);
+    let thumbnail = crate::probe::Thumbnail { path: path.clone(), width: 480, height: 300 };
+    crate::probe::write_thumbnail(&song.file, manifest, &song.performance, &thumbnail).ok()?;
+    Some(path)
+}
+const OVERVIEW_VERSION: u32 = 2;
 
 /// The song's picture: a cover listed in the summary's materials whose file exists.
 pub(crate) fn cover_path(summary: &Value) -> Value {

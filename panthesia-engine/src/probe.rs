@@ -25,17 +25,19 @@ pub fn probe(path: &Path, thumbnail: Option<Thumbnail>, detached: bool) -> Resul
 }
 
 /// Piano-roll PNG: time left to right, pitch bottom to top, colour by hand when the manifest
-/// assigns tracks to hands, otherwise by track.
-fn write_thumbnail(file: &MidiFile, manifest: Option<&Manifest>, performance: &str, t: &Thumbnail) -> Result<(), String> {
+/// assigns tracks to hands; otherwise by track, or for a single track by register (from middle
+/// C up in the right hand's colour, below it in the left hand's).
+pub(crate) fn write_thumbnail(file: &MidiFile, manifest: Option<&Manifest>, performance: &str, t: &Thumbnail) -> Result<(), String> {
     let (w, h) = (t.width.clamp(16, 4096) as usize, t.height.clamp(16, 4096) as usize);
     // The song page colours (tokens.css): surface, hands, accent.
     const BACKGROUND: [u8; 3] = [0x14, 0x17, 0x1e];
     const OCTAVE: [u8; 3] = [0x23, 0x27, 0x30];
     const PALETTE: [[u8; 3]; 6] = [[0xa9, 0xdf, 0x74], [0x6c, 0xb7, 0xf3], [0x8b, 0x93, 0xf8], [0xf1, 0xad, 0x67], [0xde, 0x94, 0xdc], [0x8d, 0xd6, 0xca]];
     let hands = manifest.and_then(|m| m.layer_for("hands", performance)).and_then(|l| l.body.get("tracks")).and_then(Value::as_object);
-    let colour = |track: usize, order: usize| match hands.and_then(|h| h.get(&track.to_string())).and_then(Value::as_str) {
+    let colour = |track: usize, order: usize, pitch: u8, single: bool| match hands.and_then(|h| h.get(&track.to_string())).and_then(Value::as_str) {
         Some("right") => PALETTE[0],
         Some("left") => PALETTE[1],
+        _ if single => PALETTE[if pitch >= 60 { 0 } else { 1 }],
         _ => PALETTE[(order + 2) % PALETTE.len()],
     };
     let mut pixels = vec![0u8; w * h * 3];
@@ -61,9 +63,10 @@ fn write_thumbnail(file: &MidiFile, manifest: Option<&Manifest>, performance: &s
                 pixels[(y * w + x) * 3..][..3].copy_from_slice(&OCTAVE);
             }
         }
+        let single = tracks.len() == 1;
         for (order, track) in tracks.iter().enumerate() {
-            let c = colour(track.track_id, order);
             for n in track.notes.iter() {
+                let c = colour(track.track_id, order, n.note, single);
                 let x0 = ((n.start.as_secs_f64() / end) * w as f64) as usize;
                 let x1 = (((n.end.as_secs_f64() / end) * w as f64).ceil() as usize).max(x0 + 1).min(w);
                 let y0 = y_of(i32::from(n.note)).min(h - 1);

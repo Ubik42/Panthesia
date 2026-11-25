@@ -124,10 +124,15 @@ export function HomeScreen({
   useEffect(() => {
     if (!paths || disabled) return;
     let current = true;
-    api
-      .command<Record<string, Brief>>({ type: "songSummaries", paths: paths.split("\n") })
-      .then((value) => current && setBriefs(value))
-      .catch(() => {});
+    // In groups, so the first cards fill in while the rest are read (an overview picture is
+    // drawn the first time a song without a cover is shown).
+    void (async () => {
+      const all = paths.split("\n");
+      for (let i = 0; i < all.length && current; i += 24) {
+        const value = await api.command<Record<string, Brief>>({ type: "songSummaries", paths: all.slice(i, i + 24) }).catch(() => null);
+        if (value && current) setBriefs((before) => (i === 0 ? value : { ...before, ...value }));
+      }
+    })();
     return () => {
       current = false;
     };

@@ -35,8 +35,9 @@ export function useOpenSongCover(key: string | null | undefined) {
     if (!key) return;
     let current = true;
     api
-      .command<{ materials: { kind: string; items: { path: string | null; state: string }[] }[] }>({ type: "songSummary", path: null })
-      .then((summary) => current && setPath(summary.materials.find((m) => m.kind === "cover")?.items.find((i) => i.state !== "missing")?.path ?? null))
+      .command<{ materials: { kind: string; items: { path: string | null; state: string }[] }[]; overview?: string | null }>({ type: "songSummary", path: null })
+      // Without a cover picture, the overview of its notes the engine drew.
+      .then((summary) => current && setPath(summary.materials.find((m) => m.kind === "cover")?.items.find((i) => i.state !== "missing")?.path ?? summary.overview ?? null))
       .catch(() => current && setPath(null));
     return () => {
       current = false;
