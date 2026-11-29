@@ -559,14 +559,14 @@ mod tests {
 
         // SNH48：文件夹清单，paper 引用 PDF，score 引用 MXL，performance 引用识谱 MIDI。
         let snh = "SNH48钢琴PDF谱";
-        let midi = copy(&format!("{snh}/PDF转MIDI/海砂.mid"));
-        let mxl = copy(&format!("{snh}/PDF转MIDI/海砂.mxl"));
+        let midi = copy(&format!("{snh}/识谱/海砂.mid"));
+        let mxl = copy(&format!("{snh}/识谱/海砂.mxl"));
         let pdf_name = std::fs::read_dir(corpus.join(snh)).unwrap().flatten()
             .map(|e| e.file_name().to_string_lossy().to_string())
             .find(|n| n.contains("海砂") && n.to_lowercase().ends_with(".pdf"));
         let dir = work.join(snh);
         let (hash, bytes) = hash_file(&midi).unwrap();
-        let mut m = Manifest::for_performance("PDF转MIDI/海砂.mid", &hash, bytes, Some("海砂".into()));
+        let mut m = Manifest::for_performance("识谱/海砂.mid", &hash, bytes, Some("海砂".into()));
         reference(&mut m, &dir, "mxl", "score", &mxl, None);
         if let Some(name) = pdf_name {
             let pdf = copy(&format!("{snh}/{name}"));

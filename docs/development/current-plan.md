@@ -128,7 +128,7 @@ Song
 | 多版本归并 | `周杰伦midi  126首/七里香/` |
 | 和弦识别真值 | `Datasets/POP909-Dataset/POP909/001/` |
 | 踏板与长曲 | `Datasets/Classical_Performance_MAESTRO/` |
-| 识谱边界 | `SNH48钢琴PDF谱/PDF转MIDI/海砂.mid`、`海砂.mxl` |
+| 识谱边界 | `SNH48钢琴PDF谱/识谱/海砂.mid`、`海砂.mxl` |
 | 解析鲁棒性 | `Datasets/Classical_Transcription_GiantMIDI/midis/`、`Open_Pop_Style/` |
 
 ## 4. 阶段
