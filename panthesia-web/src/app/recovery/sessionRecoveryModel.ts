@@ -380,7 +380,8 @@ export function projectRecovery(
   }
   for (const row of health.issues) {
     const title =
-      row.kind === "action" ? "上次操作需要处理" : "练习室资料读取未完成";
+      // Say what failed, not only that something did.
+      row.kind === "action" ? `操作没有完成：${row.detail.split(/[。；\n]/)[0].slice(0, 40)}` : "练习室资料读取未完成";
     if (rows.some((issue) => issue.detail === row.detail)) continue;
     add({
       id: `read:${row.kind}`,

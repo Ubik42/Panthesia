@@ -470,16 +470,17 @@ function MaterialColumn({ title, rows }: { title: string; rows: { key: string; i
   );
 }
 
-/** Which MIDI the stage plays: every performance of the song, inputs and generated ones alike. */
+/** Which MIDI file the stage plays, when the song has several (a dataset's other arrangements,
+ * a transcription and its engraved version). */
 function PerformanceChoice({ items, disabled, choose }: { items: MaterialItem[]; disabled: boolean; choose: (item: MaterialItem) => void }) {
   if (items.length < 2) return null;
   return (
     <div className="play-field play-field--wide">
       <span className="play-label">
         <FileMusic aria-hidden="true" />
-        演奏用的 MIDI
+        MIDI 文件
       </span>
-      <div className="play-chips" role="radiogroup" aria-label="演奏用的 MIDI">
+      <div className="play-chips" role="radiogroup" aria-label="MIDI 文件">
         {items.map((i) => (
           <button
             key={i.path}
@@ -492,7 +493,7 @@ function PerformanceChoice({ items, disabled, choose }: { items: MaterialItem[];
             onClick={() => i.state !== "current" && choose(i)}
           >
             {i.label ?? fileName(i.relative).replace(/\.[^.]+$/, "")}
-            <small>{i.origin === "generated" ? (STEP_NAMES[i.step ?? ""] ?? "生成") : "输入"}</small>
+            {i.origin === "generated" && <small>{STEP_NAMES[i.step ?? ""] ?? "生成"}</small>}
           </button>
         ))}
       </div>
@@ -502,22 +503,48 @@ function PerformanceChoice({ items, disabled, choose }: { items: MaterialItem[];
 
 const KEY_NAMES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
 const GRIDS: [number, string][] = [
-  [0, "原始"],
   [8, "1/8"],
   [16, "1/16"],
   [32, "1/32"],
 ];
-/** The practice version: transposition, the original key, quantization. Changes apply at once
- * and are saved with the song. */
+/** The practice version (原始 / 量化 / AI 润色) and the key it is played in. Changes apply at
+ * once and are saved with the song. */
 function VariantRow({ song, disabled, apply }: { song: LoadedSong; disabled: boolean; apply: (value: Variant) => Promise<boolean> }) {
   const info = song.practiceVariant;
   if (!info) return null;
   const v = { transpose: 0, quantize: 0, durations: true, tonic: null, minor: null, ...info.settings };
   const change = (patch: Partial<Variant>) => void apply({ ...v, ...patch } as Variant);
   const target = (info.tonic + v.transpose + 120) % 12;
+  const mode = info.minor ? "小调" : "大调";
   const outside = (info.minPitch ?? 60) + v.transpose < 21 || (info.maxPitch ?? 60) + v.transpose > 108;
   return (
     <>
+      <div className="play-field">
+        <span className="play-label">
+          <Grid3x3 aria-hidden="true" />
+          版本
+        </span>
+        <div className="play-chips" role="radiogroup" aria-label="版本">
+          <button type="button" role="radio" aria-checked={!v.quantize} className="play-chip" disabled={disabled} title="按文件原样的时间演奏" onClick={() => change({ quantize: 0 })}>
+            原始
+          </button>
+          <button type="button" role="radio" aria-checked={!!v.quantize} className="play-chip" disabled={disabled} title="音符的起止对齐到节拍网格，便于跟拍练习" onClick={() => change({ quantize: v.quantize || 16, durations: true })}>
+            量化
+          </button>
+          <button type="button" role="radio" aria-checked={false} className="play-chip" disabled title="尚未生成：由 AI 检查分手、指法与段落后的版本">
+            AI 润色
+          </button>
+        </div>
+        {!!v.quantize && (
+          <div className="play-chips play-chips--small" role="radiogroup" aria-label="量化网格">
+            {GRIDS.map(([grid, label]) => (
+              <button key={grid} type="button" role="radio" aria-checked={v.quantize === grid} className="play-chip" disabled={disabled} onClick={() => change({ quantize: grid, durations: true })}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="play-field">
         <span className="play-label">
           <ArrowUpDown aria-hidden="true" />
@@ -532,51 +559,30 @@ function VariantRow({ song, disabled, apply }: { song: LoadedSong; disabled: boo
             +
           </button>
           <span className="play-key">
-            {KEY_NAMES[target]} {info.minor ? "小调" : "大调"}
+            {KEY_NAMES[target]} {mode}
           </span>
         </div>
-        {outside && <small className="play-warn">部分音符超出 88 键</small>}
-      </div>
-      <div className="play-field">
-        <span className="play-label">
-          <KeyRound aria-hidden="true" />
+        <label className="play-original" title="自动识别的调不对时在这里改正；转调从这个调算起">
           原调
-        </span>
-        <select
-          className="play-select"
-          aria-label="原调"
-          disabled={disabled}
-          value={`${info.tonic}:${info.minor ? 1 : 0}`}
-          onChange={(e) => {
-            const [tonic, minor] = e.target.value.split(":").map(Number);
-            change({ tonic, minor: minor === 1 });
-          }}
-        >
-          {[0, 1].flatMap((minor) =>
-            KEY_NAMES.map((n, tonic) => (
-              <option key={`${tonic}:${minor}`} value={`${tonic}:${minor}`}>
-                {n} {minor ? "小调" : "大调"}
-              </option>
-            )),
-          )}
-        </select>
-      </div>
-      <div className="play-field">
-        <span className="play-label">
-          <Grid3x3 aria-hidden="true" />
-          练习量化
-        </span>
-        <div className="play-chips" role="radiogroup" aria-label="练习量化">
-          {GRIDS.map(([grid, label]) => (
-            <button key={grid} type="button" role="radio" aria-checked={v.quantize === grid} className="play-chip" disabled={disabled} onClick={() => change({ quantize: grid })}>
-              {label}
-            </button>
-          ))}
-          <label className="play-switch" title="音符时值也对齐到网格">
-            <input type="checkbox" disabled={disabled || !v.quantize} checked={v.durations} onChange={(e) => change({ durations: e.target.checked })} />
-            时值
-          </label>
-        </div>
+          <select
+            aria-label="原调"
+            disabled={disabled}
+            value={`${info.tonic}:${info.minor ? 1 : 0}`}
+            onChange={(e) => {
+              const [tonic, minor] = e.target.value.split(":").map(Number);
+              change({ tonic, minor: minor === 1 });
+            }}
+          >
+            {[0, 1].flatMap((minor) =>
+              KEY_NAMES.map((n, tonic) => (
+                <option key={`${tonic}:${minor}`} value={`${tonic}:${minor}`}>
+                  {n} {minor ? "小调" : "大调"}
+                </option>
+              )),
+            )}
+          </select>
+        </label>
+        {outside && <small className="play-warn">部分音符超出 88 键</small>}
       </div>
     </>
   );

@@ -67,13 +67,26 @@ pub fn locate(music: &Path) -> Result<Option<Located>, String> {
             }
         }
     }
-    let mut folder = Some(dir);
-    for _ in 0..=PARENT_LEVELS {
+    // ③ A manifest up to PARENT_LEVELS folders up that references the file by its relative
+    // path: `song.panthesia` first, then any other manifest there (a version in `versions/`
+    // beside `029.panthesia` one folder up).
+    let mut folder = dir.parent();
+    for _ in 0..PARENT_LEVELS {
         let Some(current) = folder else { break };
-        let candidate = current.join(manifest::FOLDER_NAME);
-        if candidate.is_file() {
-            let located = read(&candidate)?;
-            if relative_path(current, music).is_some_and(|rel| located.manifest.references(&rel)) {
+        let Some(rel) = relative_path(current, music) else { break };
+        let mut candidates: Vec<PathBuf> = std::fs::read_dir(current)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case(manifest::EXTENSION)) && p.is_file())
+                    .collect()
+            })
+            .unwrap_or_default();
+        candidates.sort_by_key(|p| (p.file_name().is_none_or(|n| n != manifest::FOLDER_NAME), p.clone()));
+        for candidate in candidates {
+            let Ok(located) = read(&candidate) else { continue };
+            if located.manifest.references(&rel) {
                 return Ok(Some(located));
             }
         }

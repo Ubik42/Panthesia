@@ -666,3 +666,13 @@
     transition: none;
   }
 }
+
+/* Practice version: the grid choice under 量化, and the original key under 转调. */
+.play-chips--small { margin-top: 6px; }
+.ui-form .play-chips--small .play-chip { min-height: 26px; padding: 0 10px; font-size: 12px; }
+.ui-form .play-original { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--text-secondary); font: 500 12px/1 var(--font-ui); }
+.ui-form .play-original select { min-height: 26px; padding: 0 8px; border: 1px solid var(--line-subtle); border-radius: 8px; background: var(--surface-sunken); color: var(--text-primary); font: 600 12px/1 var(--font-ui); }
+
+@layer overrides {
+  .play-stepper .play-key, .ui-form .play-original { white-space: nowrap; }
+}
