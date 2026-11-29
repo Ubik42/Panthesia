@@ -2,6 +2,12 @@
 
 每轮一条，新记录在上。计划与阶段定义见 [current-plan.md](current-plan.md)。
 
+## 2026-11-30 · 特效选择的状态显示
+
+- 用户反馈：特效开关看不出当前状态。原因：组件样式在构建时被放入 `components` 层，舞台面板与设置表单的按钮规则在更后的层，所以卡片与色板的选中样式（同 `aria-checked`）被盖掉。选中样式移入 `overrides` 层，改为强调色填充、对勾与外发光；音符样式同样用强调色。
+- 舞台“特效与背景”面板加“落键特效 开 / 关”；关闭时卡片整组变暗，但仍标出所选的一种。
+- 检查：`npm run build`；浏览器中打开舞台面板核对开、关两种状态。
+
 ## 2026-11-30 · 特效：新渲染管线与十种落键特效；虚拟双手默认关闭（RE 阶段 E1–E4）
 
 - 用户决定：虚拟双手与立体视角不再主推，默认关闭；重点做多种可选的漂亮特效。调研与分批见 [effects-plan.md](effects-plan.md)（MIDIVisualizer 源码、SeeMusic、Magic Piano、Piano Video、Rousseau 式视频）；`current-plan.md` 第 4 节新增 RE 阶段。

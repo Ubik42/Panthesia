@@ -8,9 +8,18 @@ type Change = (patch: Partial<DisplayPreferences>) => void;
 export function EffectPicker({ value, change, compact }: { value: DisplayPreferences; change: Change; compact?: boolean }) {
   return (
     <>
-      <div className="effect-gallery" data-compact={compact || undefined} role="radiogroup" aria-label="落键特效样式">
+      {compact && (
+        <div className="ui-row">
+          <span>落键特效</span>
+          <span className="ui-segmented effect-switch" role="group" aria-label="落键特效开关">
+            <button type="button" aria-pressed={value.effectsEnabled} onClick={() => change({ effectsEnabled: true })}>开</button>
+            <button type="button" aria-pressed={!value.effectsEnabled} onClick={() => change({ effectsEnabled: false })}>关</button>
+          </span>
+        </div>
+      )}
+      <div className="effect-gallery" data-compact={compact || undefined} data-off={!value.effectsEnabled || undefined} role="radiogroup" aria-label="落键特效样式">
         {effects.map((effect) => (
-          <button key={effect.id} type="button" role="radio" className="effect-card" title={effect.description} aria-checked={value.effectsEnabled && value.effectStyle === effect.id} onClick={() => change({ effectStyle: effect.id, effectsEnabled: true })}>
+          <button key={effect.id} type="button" role="radio" className="effect-card" title={effect.description} aria-checked={value.effectStyle === effect.id} onClick={() => change({ effectStyle: effect.id, effectsEnabled: true })}>
             <strong>{effect.name}</strong>
             {!compact && <span>{effect.description}</span>}
           </button>
@@ -18,7 +27,7 @@ export function EffectPicker({ value, change, compact }: { value: DisplayPrefere
       </div>
       <div className="ui-row">
         <span>音符样式</span>
-        <span className="ui-segmented" role="group" aria-label="音符样式">
+        <span className="ui-segmented effect-switch" role="group" aria-label="音符样式">
           {noteStyles.map((style) => (
             <button key={style.id} type="button" title={style.description} aria-pressed={value.noteStyle === style.id} onClick={() => change({ noteStyle: style.id })}>
               {style.name}
