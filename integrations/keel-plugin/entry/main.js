@@ -333,27 +333,47 @@ async function locate(item) {
   return result.path;
 }
 
-/** Open the song on Panthesia's stage with the remembered practice mode and hands. */
+/** The song's manifest file name in its folder: its companion, a same-name song's companion,
+ * or the folder manifest. Panthesia opens songs only through their manifest. */
+async function manifestName(item) {
+  const relative = item.relativeFilePath || item.name;
+  if (/\.panthesia$/iu.test(String(relative || ''))) return path.posix.basename(String(relative).replace(/\\/g, '/'));
+  const [own, names] = await Promise.all([manifestOf(item.id || item.assetId), folderNames(relative)]);
+  if (own) return own.name;
+  const stem = path.posix.parse(path.posix.basename(String(relative || ''))).name;
+  for (const n of names) {
+    if (path.posix.parse(n.name).name !== stem || /\.panthesia$/iu.test(n.name)) continue;
+    const companion = await manifestOf(n.id);
+    if (companion) return companion.name;
+  }
+  return names.find((n) => n.name.toLowerCase() === 'song.panthesia')?.name || null;
+}
+
+/** Open the song's manifest on Panthesia's stage with the remembered practice mode and hands. */
 async function practice(item) {
   try {
     const exe = await panthesia();
-    const file = await locate(item);
+    const manifest = await manifestName(item);
+    if (!manifest) throw new Error('这首歌还没有 .panthesia 歌曲清单。Panthesia 只从歌曲清单打开，请先为它创建清单');
+    const file = path.join(path.dirname(await locate(item)), manifest);
     spawn(exe, ['--play', file], { detached: true, stdio: 'ignore' }).unref();
   } catch (error) {
     await keel.ui.notify({
       severity: 'error',
       title: '无法用 Panthesia 练习',
-      message: `${(error instanceof Error ? error.message : String(error)).replace(/。$/u, '')}。可以在 Panthesia 的设置中把曲目文件夹设为这首歌所在的文件夹。`,
+      message: `${(error instanceof Error ? error.message : String(error)).replace(/。$/u, '')}。`,
     });
   }
 }
 
 const selectedSong = (context) => (((context.invocation && context.invocation.selection) || {}).assets || []).find(isSong);
+const selectedPractice = (context) =>
+  (((context.invocation && context.invocation.selection) || {}).assets || []).find((a) => isSong(a) || /\.panthesia$/iu.test(a.relativeFilePath || a.name || ''));
 
 async function practiceSelected(context) {
-  const item = selectedSong(context);
+  const item = selectedPractice(context);
   if (item) await practice(item);
-  else await keel.ui.notify({ severity: 'info', message: '请选择一个 MIDI 或乐谱文件。' });
+  else await keel.ui.notify({ severity: 'info', message: '请选择一首歌（MIDI、乐谱或 .panthesia 清单）。' });
 }
 
 /** Inspector section: the selected song's card; its submit button starts practising. */

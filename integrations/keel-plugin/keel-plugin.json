@@ -49,7 +49,7 @@
         {
           "command": "practice-in-panthesia",
           "group": "open",
-          "when": "selection.count == 1 && selection.extensions intersects ['mid','midi','kar','musicxml','mxl','abc']"
+          "when": "selection.count == 1 && selection.extensions intersects ['mid','midi','kar','musicxml','mxl','abc','panthesia']"
         }
       ]
     },

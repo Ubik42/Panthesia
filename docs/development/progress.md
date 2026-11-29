@@ -854,3 +854,4 @@
 - 开始页搜索只列清单。`recording_save::recordings_dir(data, silent)` 抽成独立函数，供 Player 与打开检查共用。
 - 批量建清单：`Panthesia.exe new --spec <规格.json>`（`song_init.rs`）。新清单把主版本写在同一文件夹；歌曲文件夹内（含子目录）的版本、原曲与封面原位引用，不复制；已有清单只补缺失的标题、艺人、metadata 键与未登记的文件，不覆盖。
 - 已为 `D:\Music\MIDI` 的周杰伦（126）、Mutopia（521）、POP909（909）建清单。
+- Keel 插件 `integrations/keel-plugin`：练习命令找到歌曲的 `.panthesia` 清单（同名清单、同名文件的清单或 `song.panthesia`）后以 `--play <清单>` 启动；选中 `.panthesia` 本身也可练习；没有清单时提示先创建。
