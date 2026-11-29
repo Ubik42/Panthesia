@@ -1,5 +1,7 @@
-﻿param(
-    [Parameter(Mandatory)][string]$Destination,
+﻿# One package only (2026-11-29): outputs/releases/Panthesia, rebuilt and overwritten after every
+# change; a running Panthesia is closed so the new build always replaces it.
+param(
+    [string]$Destination = (Join-Path (Split-Path $PSScriptRoot -Parent) 'outputs/releases/Panthesia'),
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
     [switch]$Offline,
     [switch]$SkipBuild,
@@ -15,6 +17,8 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'practice-build.psm1') -Force
 $repository = Get-PracticeRepository
 $Destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination).TrimEnd('\', '/')
+$single = [IO.Path]::GetFileName($Destination) -eq 'Panthesia'
+if ($single) { $Replace = $true; $Publish = $true }
 if ((Test-Path -LiteralPath $Destination) -and -not $Replace) { throw '运行包目录已存在：同一天重新打包请加 -Replace，否则使用新的目录；已有内容继续保留。' }
 $parent = Split-Path $Destination -Parent
 if (-not $parent) { throw '请为运行包指定完整目录位置。' }
@@ -85,6 +89,15 @@ try {
     $null = Read-PracticePackage $stage
     if ((Get-PracticeSource Desktop).fingerprint -ne $source.fingerprint) { throw '复制运行包期间源码发生变化，本次暂存目录继续保留。' }
     if (-not [string]::Equals((Split-Path ([IO.Path]::GetFullPath($Destination)) -Parent), $parent, [StringComparison]::OrdinalIgnoreCase)) { throw '运行包发布位置发生变化。' }
+    if ($Replace) {
+        # A running Panthesia (from this or an older package) keeps its files locked: close it.
+        $running = @(Get-Process -Name 'Panthesia' -ErrorAction SilentlyContinue)
+        if ($running.Count) {
+            $running | Stop-Process -Force
+            $running | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue
+            Write-Output "已关闭正在运行的 Panthesia（$($running.Count) 个进程）"
+        }
+    }
     if (Test-Path -LiteralPath $Destination) {
         # The old package moves aside first; a running copy keeps it locked, and then nothing changes.
         $old = Join-Path $parent ('.' + [IO.Path]::GetFileName($Destination) + '.old-' + [Guid]::NewGuid().ToString('N'))

@@ -1,6 +1,7 @@
 //! Tick-native music data and a temporary compatibility view for existing consumers.
 pub use midly;
 mod decode;
+mod repair;
 pub mod musical_time;
 pub mod playback;
 pub mod program_track;

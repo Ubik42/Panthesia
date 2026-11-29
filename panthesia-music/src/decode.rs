@@ -94,7 +94,9 @@ pub(crate) fn read(
     if bytes.is_empty() || bytes.len() > 32_000_000 {
         return Err("MIDI 为空或超过 32 MB".into());
     }
-    let smf = Smf::parse(bytes).map_err(|e| format!("MIDI 文件无法解析：{e}"))?;
+    // Damaged files are read from a repaired copy (see `repair`); the content id stays the file's.
+    let repaired = crate::repair::clamp_data_bytes(bytes);
+    let smf = Smf::parse(repaired.as_deref().unwrap_or(bytes)).map_err(|e| format!("MIDI 文件无法解析：{e}"))?;
     if smf.tracks.is_empty() || smf.tracks.len() > 4096 {
         return Err("MIDI 音轨数量无效".into());
     }

@@ -592,7 +592,7 @@ pub(crate) fn overview(data: &std::path::Path, song: &song_summary::Song) -> Opt
     crate::probe::write_thumbnail(&song.file, manifest, &song.performance, &thumbnail).ok()?;
     Some(path)
 }
-const OVERVIEW_VERSION: u32 = 2;
+const OVERVIEW_VERSION: u32 = 3;
 
 /// The song's picture: a cover listed in the summary's materials whose file exists.
 pub(crate) fn cover_path(summary: &Value) -> Value {
