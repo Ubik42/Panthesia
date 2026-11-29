@@ -259,22 +259,6 @@ impl Context {
     pub(super) fn set_undo(&mut self, undo: crate::practice_edit::Undo) {
         self.undo = Some(undo);
     }
-    pub(super) fn validate_registry(&self) -> Result<(), String> {
-        let data = &self.data;
-        self.preferences.as_ref().ok_or("谱面设置快照缺失")?;
-        self.history.as_ref().ok_or("谱面历史快照缺失")?;
-        // Changed outside: the file differs from what this process itself last read or wrote.
-        // The program's own state may differ from the file at any time (settings read from a
-        // song's manifest, choices not yet saved) and is not a conflict; comparing it with the
-        // file reported "changed outside" for ordinary use (2026-11-29).
-        if atomic_file::changed_elsewhere(&data.join("web-preferences.json")).map_err(|e| e.to_string())? {
-            return Err("练习设置已在程序外改变，请重新启动后再保存".into());
-        }
-        if atomic_file::changed_elsewhere(&data.join("web-practice-history.ron")).map_err(|e| e.to_string())? {
-            return Err("练习历史已在程序外改变，请重新启动后再保存".into());
-        }
-        Ok(())
-    }
     pub(super) fn reader(self) -> Result<Player, String> {
         self.into_player(true)
     }
@@ -327,7 +311,6 @@ impl Context {
     ) -> Result<Outcome, String> {
         token.stage(if matches!(kind, crate::practice_edit::Kind::Sound) { "preparingSound" } else { "preparingPractice" })?;
         let result = (|| {
-            self.validate_registry()?;
             if let Some(file) = &self.file {
                 if let Some(path) = &file.source_path {
                     match atomic_file::read_dependency(path, 512_000_000) {
@@ -342,7 +325,6 @@ impl Context {
             }
             let base = self.revision;
             let mut reader = self.into_player(kind.resets())?;
-            if !matches!(kind, crate::practice_edit::Kind::Metadata) { reader.validate_practice_annotations()?; }
             let mut result = crate::practice_edit::execute(&mut reader, command, token)?;
             token.check()?;
             let changed = result.get("changed").and_then(Value::as_bool) != Some(false);
@@ -394,7 +376,6 @@ impl Context {
     ) -> Result<Outcome, String> {
         token.stage("preparingSong")?;
         let result = (|| {
-            self.validate_registry()?;
             let base_revision = self.revision;
             let same_song_practice = input.needs_current_timeline();
             let mut reader = self.into_player(input.needs_current_timeline())?;
@@ -466,7 +447,6 @@ impl Context {
                         }
                     }
                 }
-                self.validate_registry()?;
             }
             let switch = changes_song(&command);
             let base_revision = self.revision;

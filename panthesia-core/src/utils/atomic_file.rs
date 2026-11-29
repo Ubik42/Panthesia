@@ -482,45 +482,9 @@ fn write_complete(path: &Path, bytes: &[u8], replace: bool) -> io::Result<()> {
     if created {
         let _ = fs::remove_file(&temp);
     }
-    if result.is_ok() {
-        note_seen(path, Some(bytes));
-    }
     result
 }
 
-/// Files whose last content this process read or wrote is remembered (as a hash), so that a
-/// change made by another program can be told apart from this process's own unsaved state.
-static SEEN: std::sync::Mutex<Option<HashMap<PathBuf, Option<blake3::Hash>>>> = std::sync::Mutex::new(None);
-/// Remember `path` from now on: its current content counts as seen by this process.
-pub fn watch(path: &Path) {
-    let current = fs::read(path).ok();
-    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    seen.get_or_insert_with(HashMap::new).entry(path.to_path_buf()).or_insert_with(|| current.as_deref().map(blake3::hash));
-}
-/// Record that this process read or wrote `bytes` (None: the file does not exist) at a watched path.
-pub fn note_seen(path: &Path, bytes: Option<&[u8]>) {
-    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(entry) = seen.as_mut().and_then(|all| all.get_mut(path)) {
-        *entry = bytes.map(blake3::hash);
-    }
-}
-/// Whether a watched file now differs from what this process last read or wrote there: a change
-/// by another program. Unwatched files are never reported as changed.
-pub fn changed_elsewhere(path: &Path) -> io::Result<bool> {
-    let expected = {
-        let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-        match seen.as_ref().and_then(|all| all.get(path)) {
-            Some(expected) => *expected,
-            None => return Ok(false),
-        }
-    };
-    let current = match fs::read(path) {
-        Ok(bytes) => Some(blake3::hash(&bytes)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error),
-    };
-    Ok(current != expected)
-}
 #[cfg(not(target_os = "windows"))]
 fn create_file(source: &Path, destination: &Path) -> io::Result<()> {
     fs::hard_link(source, destination)

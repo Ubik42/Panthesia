@@ -2,6 +2,12 @@
 
 每轮一条，新记录在上。计划与阶段定义见 [current-plan.md](current-plan.md)。
 
+## 2026-11-29 · 去掉“已在程序外改变”的阻塞检查；ACG 100 首写入标准清单（伴奏与人声）
+
+- 只有本机一个 Panthesia 进程在修改这些文件（启动有 `desktop.lock`），“检测到数据变化就拒绝保存”没有意义，只会让正常使用卡住。删除 `asset_edit::validate_registry`（练习设置 / 练习历史）、`practice_edit::validate_practice_annotations`（指法、分手、小节标注）及上一轮为它们加的 `atomic_file` 已见内容记录；后台操作直接以当前状态继续。MIDI 文件本身内容变化的检查保留（重新转录后需要重新打开）。
+- ACG：人声与伴奏放在与 MIDI 平行的 AUDIO 文件夹，同文件夹配对规则看不到，所以没被识别。现为每首写同名 `.panthesia`（`work/acg/acg_manifests.py`）：钢琴伴奏 `stem piano`、分离人声 `stem vocals`、封面，用相对路径引用，文件不移动；已有的 2 份清单只补文件并先备份到 `work/acg/backup/`。两首近乎静音的人声未列入；两首 AUDIO 文件名开头多一个空格，按去空格后的名字配对。调试服务确认 100 首中 98 首识别到人声，无读取错误。
+- 检查：`cargo check`、`cargo test -p panthesia-engine -- --skip package_commands`、`npm run build`。
+
 ## 2026-11-29 · 修复部分 MIDI 读成空文件（“没有可练习的钢琴音符”）；打包改为唯一最新包
 
 - 现象：更新后“练习设置已在程序外改变”不再出现，但换歌仍弹“上次操作需要处理”，原因变为“这首 MIDI 没有可练习的钢琴音符”。最近列表 238 首中 11 首周杰伦 MIDI 读出 0 个音符。

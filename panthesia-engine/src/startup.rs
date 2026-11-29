@@ -244,10 +244,6 @@ impl Data {
             Ok(guard) => guard,
             Err(_) => return Self::failed(data, "曲库资料锁无法使用".into()),
         };
-        // What this process loads now is its baseline; its own saves update it. Only a change by
-        // another program then counts as made outside (see `asset_edit::validate_registry`).
-        panthesia_core::utils::atomic_file::watch(&data.join("web-preferences.json"));
-        panthesia_core::utils::atomic_file::watch(&data.join("web-practice-history.ron"));
         let loaded = Preferences::load(&data.join("web-preferences.json"));
         let mut error = loaded.as_ref().err().cloned();
         let mut blocked = error.is_some();

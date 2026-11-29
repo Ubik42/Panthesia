@@ -402,42 +402,6 @@ impl Engine {
     }
 }
 impl Player {
-    /// Reject a detached edit when an external sidecar no longer describes the loaded notes.
-    /// Off-view generated annotations are retained by the shared projection rather than rejected.
-    pub(super) fn validate_practice_annotations(&self) -> Result<(), String> {
-        let file = self.file.as_ref().ok_or("请先打开曲目")?;
-        let path = self.annotation_path(file)?;
-        let sidecar = match panthesia_core::library::load_song_sidecar(&path, &file.content_id) {
-            Ok(sidecar) => sidecar,
-            Err(panthesia_core::library::MetadataError::Read(error))
-                if error.kind() == std::io::ErrorKind::NotFound =>
-            {
-                Default::default()
-            }
-            Err(error) => return Err(error.to_string()),
-        };
-        let hands: HashMap<_, _> = sidecar
-            .hands
-            .iter()
-            .filter(|hint| {
-                file.tracks
-                    .iter()
-                    .find(|track| track.track_id == hint.track_id)
-                    .and_then(|track| track.notes.get(hint.note_index))
-                    .is_some()
-            })
-            .map(|hint| ((hint.track_id, hint.note_index), hint.part))
-            .collect();
-        if hands != *self.note_hands
-            || sidecar.meter != self.meter_correction
-            || sidecar.meter_map != self.meter_map
-            || crate::finger_annotations::project(file, self.exercise, &sidecar.fingerings)?
-                != *self.fingers
-        {
-            return Err("曲目的指法、分手或小节标注已在程序外改变，请重新打开曲目后编辑".into());
-        }
-        Ok(())
-    }
     pub(super) fn check_practice_scope(&self, scope: Option<&Scope>) -> Result<(), String> {
         if let Some(scope) = scope {
             if scope.engine_id.as_deref().is_some_and(|expected| self.source_engine_id() != Some(expected)) {

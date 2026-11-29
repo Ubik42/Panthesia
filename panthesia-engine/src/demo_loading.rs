@@ -151,7 +151,6 @@ impl Engine {
             let Context { source, origin } = context;
             let mut reader = (|| {
                     let mut reader = source.into_player(false)?;
-                    reader.validate_practice_annotations()?;
                     reader.command(command)?;
                     Ok::<_, String>(reader)
                 })()?;
