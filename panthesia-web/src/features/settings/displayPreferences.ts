@@ -8,6 +8,7 @@ import {
 } from "../../lib/shortcuts";
 import { pitchName, keyPitchName } from "../../engine/musicFormatting";
 import { isEffectId, isNoteStyle, paletteIds, type EffectId, type NoteStyle, type PaletteId } from "../practice/effects/effectCatalog";
+import { isSceneId, stageThemes, themePatch, type SceneId } from "../practice/effects/stageThemes";
 export type LabelMode = "none" | "octaves" | "finger" | "mapping" | "english" | "degree" | "fixed" | "movable" | "simple" | "legacy";
 export const labelModes: LabelMode[] = ["none", "octaves", "finger", "mapping", "english", "degree", "fixed", "movable", "simple", "legacy"];
 export type DisplayPreferences = {
@@ -52,8 +53,14 @@ export type DisplayPreferences = {
   effectsGlow: number;
   /** A glowing wave along the top of the keys that swells under the notes. */
   effectsWave: boolean;
-  /** 2: effect settings saved after the effect catalogue of 2026-11-30. */
+  /** 3: effect settings saved after the stage themes (2026-11-30). */
   effectsVersion: number;
+  /** Animated stage background, or `picture` for the colour / picture below. */
+  stageScene: SceneId;
+  /** 0–100: how much the falling notes glow. */
+  noteGlow: number;
+  /** Slow out-of-focus lights floating over the stage. */
+  ambientLights: boolean;
   reduceMotion: boolean;
   shortcuts: Shortcuts;
   uiScale: number;
@@ -134,16 +141,20 @@ export const displayDefaults: DisplayPreferences = {
   practiceLayoutVersion: 3,
   practiceFocus: false,
   practiceView: "combined", practiceSplitAxis: "auto", practiceSplitRatio: 55, scorePaper: "transparent", homeGrid: "normal", theme: "light", stageColor: "#ffffff", backgroundImage: "preset:night", backgroundImageOpacity: 100,
-  pianoMaterial: "ivory", effectStyle: "sparks", noteStyle: "classic",
+  // The first stage theme (星河), as `stageThemes[0]` in effects/stageThemes.ts.
+  pianoMaterial: "glass", effectStyle: "stardust", noteStyle: "neon",
   barOpacity: 45, beatOpacity: 18, subdivisionOpacity: 12, gridSubdivision: 8,
   virtualHands: false, virtualHandOpacity: 100, handCamera: "top", handsVersion: 2,
   effectsEnabled: true,
-  effectsPalette: "aurora",
+  effectsPalette: "violet",
   effectsIntensity: 70,
   effectsDensity: 60,
   effectsGlow: 60,
   effectsWave: false,
-  effectsVersion: 2,
+  effectsVersion: 3,
+  stageScene: "stars",
+  noteGlow: 70,
+  ambientLights: true,
   reduceMotion: false,
   shortcuts: { ...shortcutDefaults },
   uiScale: 100,
@@ -180,6 +191,15 @@ export const allowedCode = (code: string) =>
 export const codeLabel = (code: string) =>
   ({ Comma: ",", Period: ".", Semicolon: ";" })[code] ??
   code.replace(/^(Key|Digit)/, "");
+/** Deliberate changes to settings saved by earlier versions (not conflicts):
+ * - 2026-11-30: the hand animation is off by default (`handsVersion` 2);
+ * - 2026-11-30: settings from before the stage themes start on the first theme (`effectsVersion` 3). */
+export function migrateDisplayPreferences(saved: Partial<DisplayPreferences>): Partial<DisplayPreferences> {
+  let raw = saved;
+  if ((raw.handsVersion ?? 0) < 2) raw = { ...raw, virtualHands: false, handCamera: "top", handsVersion: 2 };
+  if ((raw.effectsVersion ?? 0) < 3) raw = { ...raw, ...themePatch(stageThemes[0]), effectsVersion: 3 };
+  return raw;
+}
 export function readDisplayPreferences(): DisplayPreferences {
   let raw: Partial<DisplayPreferences> = {};
   try {
@@ -188,8 +208,9 @@ export function readDisplayPreferences(): DisplayPreferences {
   return normalizeDisplayPreferences(raw);
 }
 export function normalizeDisplayPreferences(
-  raw: Partial<DisplayPreferences>,
+  saved: Partial<DisplayPreferences>,
 ): DisplayPreferences {
+  const raw = migrateDisplayPreferences(saved);
   const size = (value: unknown, low: number, high: number, fallback: number) =>
     typeof value === "number" && Number.isFinite(value)
       ? Math.max(low, Math.min(high, Math.round(value)))
@@ -212,21 +233,22 @@ export function normalizeDisplayPreferences(
     pianoMaterial: raw.pianoMaterial === "porcelain" || raw.pianoMaterial === "glass" ? raw.pianoMaterial : "ivory",
     // Before the effect catalogue (2026-11-30) the choice was a practice / performance preset with
     // three strike styles; those settings start on the new default.
-    effectStyle: raw.effectsVersion === 2 && isEffectId(raw.effectStyle) ? raw.effectStyle : "sparks",
+    effectStyle: (raw.effectsVersion ?? 0) >= 2 && isEffectId(raw.effectStyle) ? raw.effectStyle : "sparks",
     noteStyle: isNoteStyle(raw.noteStyle) ? raw.noteStyle : "classic",
+    stageScene: isSceneId(raw.stageScene) ? raw.stageScene : "stars",
+    noteGlow: size(raw.noteGlow, 0, 100, 70),
+    ambientLights: typeof raw.ambientLights === "boolean" ? raw.ambientLights : true,
     effectsDensity: size(raw.effectsDensity, 0, 100, 60),
     effectsGlow: size(raw.effectsGlow, 0, 100, 60),
     effectsWave: raw.effectsWave === true,
-    effectsVersion: 2,
+    effectsVersion: 3,
     barOpacity: size(raw.barOpacity, 0, 100, 45),
     beatOpacity: size(raw.beatOpacity, 0, 100, 18),
     subdivisionOpacity: size(raw.subdivisionOpacity, 0, 100, 12),
     gridSubdivision: raw.gridSubdivision === 4 || raw.gridSubdivision === 16 || raw.gridSubdivision === 32 ? raw.gridSubdivision : 8,
-    // 2026-11-30: the hand animation is no longer a headline feature. Settings saved before
-    // this version start with it off (and the top view); turning it on again is kept.
-    virtualHands: raw.handsVersion === 2 && raw.virtualHands === true,
+    virtualHands: raw.virtualHands === true,
     virtualHandOpacity: size(raw.virtualHandOpacity,20,100,100),
-    handCamera: raw.handsVersion === 2 && raw.handCamera === "front" ? "front" : "top",
+    handCamera: raw.handCamera === "front" ? "front" : "top",
     handsVersion: 2,
     effectsEnabled: typeof raw.effectsEnabled === "boolean" ? raw.effectsEnabled : true,
     effectsPalette: paletteIds.includes(raw.effectsPalette as PaletteId) ? raw.effectsPalette! : "aurora",

@@ -303,7 +303,7 @@ export function DisplaySettingsPanel({
       {section === "appearance" && <div className="settings-reset"><button type="button" onClick={()=>update({
         pianoMaterial:displayDefaults.pianoMaterial,effectStyle:displayDefaults.effectStyle,
         virtualHands:displayDefaults.virtualHands,virtualHandOpacity:displayDefaults.virtualHandOpacity,
-        effectsEnabled:displayDefaults.effectsEnabled,noteStyle:displayDefaults.noteStyle,effectsDensity:displayDefaults.effectsDensity,effectsGlow:displayDefaults.effectsGlow,effectsWave:displayDefaults.effectsWave,
+        effectsEnabled:displayDefaults.effectsEnabled,noteStyle:displayDefaults.noteStyle,effectsDensity:displayDefaults.effectsDensity,effectsGlow:displayDefaults.effectsGlow,effectsWave:displayDefaults.effectsWave,stageScene:displayDefaults.stageScene,noteGlow:displayDefaults.noteGlow,ambientLights:displayDefaults.ambientLights,
         effectsPalette:displayDefaults.effectsPalette,effectsIntensity:displayDefaults.effectsIntensity,reduceMotion:displayDefaults.reduceMotion,
         gridSubdivision:displayDefaults.gridSubdivision,barOpacity:displayDefaults.barOpacity,beatOpacity:displayDefaults.beatOpacity,subdivisionOpacity:displayDefaults.subdivisionOpacity,
       })}>恢复外观默认值</button></div>}

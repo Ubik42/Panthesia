@@ -3,6 +3,7 @@ import {
   displayStorage,
   displayDefaults,
   normalizeDisplayPreferences,
+  migrateDisplayPreferences,
   type DisplayPreferences,
 } from "./displayPreferences";
 import { shortcutActions } from "../../lib/shortcuts";
@@ -86,23 +87,24 @@ function decodePreferences(raw: string | null): DisplayPreferences {
     throw new Error("保存的界面设置格式无法读取，原文已保留。");
   // Values an older version wrote that this one reads differently on purpose (not a conflict).
   if (value.practiceView === "score") value.practiceView = "combined";
-  const result = normalizeDisplayPreferences(value);
+  const saved = migrateDisplayPreferences(value) as typeof value;
+  const result = normalizeDisplayPreferences(saved);
   for (const key of Object.keys(
     displayDefaults,
   ) as (keyof DisplayPreferences)[]) {
-    if (value[key] === undefined) continue;
+    if (saved[key] === undefined) continue;
     if (key === "shortcuts") {
-      if (!settingsObject(value.shortcuts))
+      if (!settingsObject(saved.shortcuts))
         throw new Error("快捷键记录无法读取，原文已保留。");
       for (const action of shortcutActions)
         if (
-          value.shortcuts[action.id] !== undefined &&
-          value.shortcuts[action.id] !== result.shortcuts[action.id]
+          saved.shortcuts[action.id] !== undefined &&
+          saved.shortcuts[action.id] !== result.shortcuts[action.id]
         )
           throw new Error(
             "保存的快捷键有冲突或当前版本无法采用的按键，原文已保留。",
           );
-    } else if (canonicalSetting(value[key]) !== canonicalSetting(result[key]))
+    } else if (canonicalSetting(saved[key]) !== canonicalSetting(result[key]))
       throw new Error("保存的界面设置有当前版本无法采用的内容，原文已保留。");
   }
   return result;

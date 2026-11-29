@@ -17,6 +17,7 @@ import { WaterfallClock } from "../features/practice/waterfallClock";
 import { WaterfallLabels } from "../features/practice/waterfallLabels";
 import { createWaterfallLayer } from "../features/practice/waterfallLayer";
 import { applyStageInk, backdropFor, luminance, pitchColors, stageAtmospheres, stageInk } from "../features/practice/stageTheme";
+import { sceneById } from "../features/practice/effects/stageThemes";
 import { useStageBackground } from "./stageBackground";
 import { presetUrl, useImageTone } from "./backgroundPresets";
 import { paintWoodFloor } from "./woodFloor";
@@ -84,8 +85,10 @@ export function Piano({
 }) {
   const ownBackground = useStageBackground();
   const cover = useOpenSongCover(display.backgroundImage === "cover" ? song?.contentId : null);
-  const backgroundImage =
-    display.backgroundImage === "custom"
+  const stageScene = sceneById(display.stageScene);
+  const backgroundImage = stageScene
+    ? null
+    : display.backgroundImage === "custom"
       ? ownBackground
       : display.backgroundImage === "cover"
         ? cover
@@ -94,7 +97,7 @@ export function Piano({
           : null;
   // A picture replaces the colour: the ink follows the picture's own brightness.
   const imageTone = useImageTone(backgroundImage);
-  const stageTone = backgroundImage ? (imageTone ?? display.stageColor) : display.stageColor;
+  const stageTone = stageScene ? stageScene.sky[1] : backgroundImage ? (imageTone ?? display.stageColor) : display.stageColor;
   const stageToneRef = useRef(stageTone);
   stageToneRef.current = stageTone;
   const pictureRef = useRef(!!backgroundImage);
@@ -188,6 +191,7 @@ export function Piano({
   const effectsCanvas = useRef<HTMLCanvasElement>(null);
   const handCanvas = useRef<HTMLCanvasElement>(null);
   const clock = useRef(new WaterfallClock());
+  const energy = useRef(0);
   const latest = useRef({
     song,
     state,
@@ -375,11 +379,19 @@ export function Piano({
       const position = clock.current.sample(now);
       const tone = stageToneRef.current;
       applyStageInk(tone);
+      const scene = sceneById(display.stageScene);
+      const lively = display.effectsEnabled && !reduced;
       layer.begin(width, height, baseline, dpr, {
-        ...backdropFor(tone),
+        ...(scene ? { top: scene.sky[0], middle: scene.sky[1], bottom: scene.sky[2] } : backdropFor(tone)),
         // The glow from the keys is a dark tint: only on dark backgrounds.
-        atmosphere: luminance(tone) > 0.4 || pictureRef.current ? "#00000000" : stageAtmospheres[display.effectsPalette],
-        opacity: pictureRef.current ? 0 : display.backgroundOpacity / 100,
+        atmosphere: scene ? `${scene.accent}44` : luminance(tone) > 0.4 || pictureRef.current ? "#00000000" : stageAtmospheres[display.effectsPalette],
+        opacity: scene ? 1 : pictureRef.current ? 0 : display.backgroundOpacity / 100,
+        scene: scene?.index ?? 0,
+        accent2: scene?.accent2,
+        time: reduced ? 0 : now / 1000,
+        energy: energy.current,
+        glow: lively ? (display.noteGlow / 100) * 1.5 : 0,
+        vignette: scene ? 0.35 : 0,
       });
       for (const pitch of white) {
         const { x } = geometry(pitch, width);
@@ -603,6 +615,7 @@ export function Piano({
             required ? 1 : inRange ? 0.88 : 0.24,
             noteGlow,
             display.noteStyle,
+            position >= note.start && position < note.start + note.duration,
           );
           const action = actions.current(note, position, state.speed);
           const label = productLabel(note.pitch, "note", display, {finger: action?.to ?? note.finger, own: state.mode !== "listen" && ownsPracticeNote(note.part, note.playbackMode, state.hands), ...practiceKeyAt(song.practiceVariant,note.start)});
@@ -697,8 +710,17 @@ export function Piano({
           reduced,
           wave: display.effectsWave,
           waveColor: palette.glow,
+          ambient: display.ambientLights ? [palette.glow, scene?.accent2 ?? palette.left] : undefined,
+          energy: energy.current,
         });
       } else effects.clear();
+      // How much is sounding, for the scene's light: rises quickly, falls slowly.
+      {
+        let sum = 0;
+        for (const pitch of new Set([...visualNotes.keys(), ...state.pressed])) sum += (playedStrikes.get(pitch)?.velocity ?? state.pressedKeys?.[pitch]?.velocity ?? 80) / 127;
+        const target = Math.min(1, sum / 5);
+        energy.current += (target - energy.current) * (target > energy.current ? 0.3 : 0.04);
+      }
       const source = latest.current;
       const activeKey=practiceKeyAt(song?.practiceVariant,position),keyStamp=`${activeKey.tonic}:${activeKey.fifths}:${activeKey.minor}`;
       if (keyLabelKey!==keyStamp || keyLabelDisplay !== display || keyLabelLayout !== keyLayout ||

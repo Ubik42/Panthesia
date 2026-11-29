@@ -35,18 +35,19 @@ export function PianoEffectsSettings({ value, change }: { value: DisplayPreferen
           </span>
         </div>
       </section>
-      <StageBackgroundSettings heading="舞台背景" value={value} change={change} />
 
       <section aria-labelledby="appearance-keys">
-        <h3 id="appearance-keys">特效</h3>
-        <label>
-          <input type="checkbox" aria-label="落键特效" checked={value.effectsEnabled} onChange={(e) => change({ effectsEnabled: e.target.checked })} />
-          落键特效
-        </label>
+        <h3 id="appearance-keys">舞台主题</h3>
         <EffectPicker value={value} change={change} />
+        {value.stageScene === "picture" && <StageBackgroundSettings heading="颜色与图片" value={value} change={change} />}
+        <Percent label="音符辉光" value={value.noteGlow} change={(noteGlow) => change({ noteGlow })} />
+        <label>
+          <input type="checkbox" checked={value.ambientLights} onChange={(e) => change({ ambientLights: e.target.checked })} />
+          浮动的柔光光斑
+        </label>
         <Percent label="亮度" value={value.effectsIntensity} change={(effectsIntensity) => change({ effectsIntensity })} />
         <Percent label="粒子数量" value={value.effectsDensity} change={(effectsDensity) => change({ effectsDensity })} />
-        <Percent label="辉光" value={value.effectsGlow} change={(effectsGlow) => change({ effectsGlow })} />
+        <Percent label="特效辉光" value={value.effectsGlow} change={(effectsGlow) => change({ effectsGlow })} />
         <label>
           <input type="checkbox" checked={value.effectsWave} onChange={(e) => change({ effectsWave: e.target.checked })} />
           琴键上沿的光波，随发声的音起伏
@@ -68,7 +69,6 @@ export function PianoEffectsSettings({ value, change }: { value: DisplayPreferen
 
       <section aria-labelledby="appearance-hands">
         <h3 id="appearance-hands">虚拟双手</h3>
-        <p className="parameter-help">实验功能，默认关闭。</p>
         <label>
           <input type="checkbox" aria-label="虚拟双手演示" checked={value.virtualHands} onChange={(e) => change({ virtualHands: e.target.checked })} />
           演示当前歌曲的左右手与指法

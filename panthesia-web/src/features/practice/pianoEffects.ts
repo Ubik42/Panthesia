@@ -56,6 +56,9 @@ export class PianoEffects {
   private status = "";
   private epoch: number | undefined;
   private baseline = 0;
+  /** Keys sounding this frame (for the key light) and the slow ambient lights. */
+  private lit: { x: number; w: number; rgb: Rgb; energy: number }[] = [];
+  private motes = Array.from({ length: 56 }, () => ({ x: Math.random(), y: Math.random(), z: Math.random(), phase: Math.random() * 6.28, speed: 0.6 + Math.random() * 0.8 }));
   /** Seconds since the previous frame: trails draw each particle's path over it, not a dot. */
   private dt = 0;
   constructor(canvas?: HTMLCanvasElement, wake: () => void = () => {}) {
@@ -119,10 +122,15 @@ export class PianoEffects {
     this.pulses = this.pulses.filter((p) => now - p.born < p.life);
     this.bolts = this.bolts.filter((b) => now - b.born < b.life);
     const sounding = new Set<number>();
+    this.lit = [];
     for (const strike of strikes) {
       const key = geometry(strike.pitch);
       if (!key || strength === 0) continue;
       sounding.add(strike.pitch);
+      {
+        const k = geometry(strike.pitch)!;
+        this.lit.push({ x: k.x + k.w / 2, w: k.w, rgb: this.rgb(strike.color), energy: 0.3 + (0.7 * Math.min(127, Math.max(1, strike.velocity ?? 88))) / 127 });
+      }
       const rgb = this.rgb(strike.color);
       const energy = 0.3 + (0.7 * Math.min(127, Math.max(1, strike.velocity ?? 88))) / 127;
       const center = key.x + key.w / 2, scale = key.w / 18;
@@ -186,11 +194,20 @@ export class PianoEffects {
     b.points = pts;
     b.next = now + 45 + Math.random() * 40;
   }
-  paint(ctx: CanvasRenderingContext2D, now: number, width: number, ratio: number, options: { strength: number; glow: number; reduced: boolean; wave: boolean; waveColor: string }) {
+  paint(ctx: CanvasRenderingContext2D, now: number, width: number, ratio: number, options: { strength: number; glow: number; reduced: boolean; wave: boolean; waveColor: string; keyLight?: boolean; ambient?: readonly [string, string]; energy?: number }) {
     const def = this.def, baseline = this.baseline;
     const { strength, reduced } = options;
     const g = this.gpu;
-    if (g?.begin(width, ctx.canvas.height / ratio, baseline, ratio)) {
+    if (g?.begin(width, ctx.canvas.height / ratio, ratio)) {
+      if (options.ambient && !reduced) this.ambient(g, now, width, options.energy ?? 0, this.rgb(options.ambient[0]), this.rgb(options.ambient[1]));
+      // Key light: the sounding keys glow, the light spills onto the keys and rises a little.
+      if (options.keyLight !== false)
+        for (const k of this.lit) {
+          const a = strength * (0.55 + 0.45 * k.energy);
+          g.sprite("scene", k.x, baseline + k.w * 0.15, k.w * 1.5, k.w * 1.1, k.rgb, a * 0.55, 0, KIND.halo);
+          g.sprite("scene", k.x, baseline - k.w * 1.8, k.w * 0.7, k.w * 1.8, k.rgb, a * 0.38, 0, KIND.beam, now / 1000, k.x);
+          g.sprite("scene", k.x, baseline - 1, k.w * 0.9, 1.6, WHITE, a * 0.9, 0, KIND.segment);
+        }
       const trailOn = !reduced && def.trail > 0;
       const into = trailOn ? "both" : "scene";
       for (const p of this.pulses) {
@@ -232,6 +249,7 @@ export class PianoEffects {
       }
       if (!reduced)
         this.field.visit(now, (x, y, vx, vy, age, size, r, gr, b, look, seed, hot, alpha) => {
+          if (y > baseline + 1) return;
           const white = hot * (1 - age) ** 2;
           const rgb = [r + (1 - r) * white, gr + (1 - gr) * white, b + (1 - b) * white];
           const a = alpha * strength;
@@ -261,6 +279,18 @@ export class PianoEffects {
       return;
     }
     this.paint2d(ctx, now, width, ratio, strength, reduced);
+  }
+  /** Slow out-of-focus lights over the whole stage, brighter while more is sounding. */
+  private ambient(g: EffectsRenderer, now: number, width: number, energy: number, a: Rgb, b: Rgb) {
+    const t = now / 1000, height = this.baseline;
+    for (const [i, m] of this.motes.entries()) {
+      const y = (((m.y - t * 0.012 * m.speed) % 1) + 1) % 1;
+      const x = m.x * width + Math.sin(t * 0.25 * m.speed + m.phase) * 24;
+      const fade = Math.min(1, y * 6) * Math.min(1, (1 - y) * 4);
+      const size = (2 + m.z * 7) * (0.9 + 0.1 * Math.sin(t * 1.3 + m.phase));
+      const alpha = (0.1 + 0.22 * m.z) * (0.55 + 0.9 * energy) * fade * (0.7 + 0.3 * Math.sin(t * 0.9 + m.phase * 3));
+      g.sprite("scene", x, y * height, size, size, i % 3 ? a : b, alpha, 0, KIND.dot);
+    }
   }
   /** A glowing line along the top of the keys that swells under the sounding notes. */
   private wave(g: EffectsRenderer, now: number, width: number, strength: number, glow: Rgb) {
@@ -309,7 +339,7 @@ export class PianoEffects {
     ctx.restore();
   }
   get active() {
-    return this.pulses.length > 0 || this.field.size > 0 || this.bolts.length > 0 || this.rockets.length > 0 || this.beams.size > 0 || this.last < this.trailUntil;
+    return this.lit.length > 0 || this.pulses.length > 0 || this.field.size > 0 || this.bolts.length > 0 || this.rockets.length > 0 || this.beams.size > 0 || this.last < this.trailUntil;
   }
   get particleCount() {
     return this.field.size;

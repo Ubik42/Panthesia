@@ -7,6 +7,7 @@ import { PianoKeyboard } from "../practice/pianoKeyboard";
 import { PianoEffects, effectPalettes } from "../practice/pianoEffects";
 import { createWaterfallLayer } from "../practice/waterfallLayer";
 import { presetUrl, useImageTone } from "../../stage/backgroundPresets";
+import { sceneById } from "../practice/effects/stageThemes";
 import { useStageBackground } from "../../stage/stageBackground";
 import "./pianoAppearance.css";
 
@@ -41,17 +42,18 @@ export function PianoAppearancePreview({ value }: { value: DisplayPreferences })
   const effectsCanvas = useRef<HTMLCanvasElement>(null);
   const [playing, setPlaying] = useState(true);
   const ownBackground = useStageBackground();
-  const picture =
+  const scene = sceneById(value.stageScene);
+  const picture = scene ? null :
     value.backgroundImage === "custom" ? ownBackground : value.backgroundImage.startsWith("preset:") ? presetUrl(value.backgroundImage.slice(7)) : null;
   const imageTone = useImageTone(picture);
-  const tone = picture ? (imageTone ?? value.stageColor) : value.stageColor;
+  const tone = scene ? scene.sky[1] : picture ? (imageTone ?? value.stageColor) : value.stageColor;
   useEffect(() => {
     const el = canvas.current;
     const ctx = el?.getContext("2d");
     if (!el || !ctx) return;
     const palette = effectPalettes[value.effectsPalette];
     const keyboard = new PianoKeyboard(value, whites, blacks, geometry, palette.right);
-    let frame = 0, stopped = false, visible = true;
+    let frame = 0, stopped = false, visible = true, energy = 0;
     const wake = () => schedule();
     const effects = new PianoEffects(effectsCanvas.current!, wake);
     const layer = createWaterfallLayer(waterfallCanvas.current!, ctx, wake);
@@ -69,10 +71,17 @@ export function PianoAppearancePreview({ value }: { value: DisplayPreferences })
       ctx.clearRect(0, 0, width, height);
       applyStageInk(tone);
       const keyboardHeight = Math.min(78, height * 0.32), baseline = height - keyboardHeight;
+      const lively = value.effectsEnabled && !reduced;
       layer.begin(width, height, baseline, ratio, {
-        ...backdropFor(tone),
-        atmosphere: luminance(tone) > 0.4 || picture ? "#00000000" : stageAtmospheres[value.effectsPalette],
-        opacity: picture ? 0 : value.backgroundOpacity / 100,
+        ...(scene ? { top: scene.sky[0], middle: scene.sky[1], bottom: scene.sky[2] } : backdropFor(tone)),
+        atmosphere: scene ? `${scene.accent}44` : luminance(tone) > 0.4 || picture ? "#00000000" : stageAtmospheres[value.effectsPalette],
+        opacity: scene ? 1 : picture ? 0 : value.backgroundOpacity / 100,
+        scene: scene?.index ?? 0,
+        accent2: scene?.accent2,
+        time: reduced ? 0 : (now - start) / 1000,
+        energy,
+        glow: lively ? (value.noteGlow / 100) * 1.5 : 0,
+        vignette: scene ? 0.35 : 0,
       });
       const time = playing ? (((now - start) / 1000) % (LOOP + LEAD)) - LEAD : 0;
       const pps = baseline / 1.6;
@@ -89,7 +98,7 @@ export function PianoAppearancePreview({ value }: { value: DisplayPreferences })
           colors.set(n.pitch, color);
         }
         const key = geometry(n.pitch, width), clipped = Math.min(bottom, baseline);
-        layer.note(key.x + 2, top, Math.max(2, key.w - 4), Math.max(6, clipped - top), color, 0.88, glow, value.noteStyle);
+        layer.note(key.x + 2, top, Math.max(2, key.w - 4), Math.max(6, clipped - top), color, 0.88, glow, value.noteStyle, time >= n.at && time < n.at + n.length);
       });
       layer.end();
       ctx.fillStyle = palette.right;
@@ -99,8 +108,10 @@ export function PianoAppearancePreview({ value }: { value: DisplayPreferences })
           now, position: time, status: "playing", source: `preview:${width}:${height}`, strikes: pressed, effect: value.effectStyle,
           strength, density: value.effectsDensity / 100, reduced, baseline, geometry: (p) => geometry(p, width),
         });
-        effects.paint(ctx, now, width, ratio, { strength, glow: (value.effectsGlow / 100) * 1.6, reduced, wave: value.effectsWave, waveColor: palette.glow });
+        effects.paint(ctx, now, width, ratio, { strength, glow: (value.effectsGlow / 100) * 1.6, reduced, wave: value.effectsWave, waveColor: palette.glow, ambient: value.ambientLights ? [palette.glow, scene?.accent2 ?? palette.left] : undefined, energy });
       } else effects.clear();
+      const target = Math.min(1, pressed.reduce((sum, p) => sum + p.velocity / 127, 0) / 5);
+      energy += (target - energy) * (target > energy ? 0.3 : 0.04);
       keyboard.paint(ctx, {
         width, height, dpr: ratio, keyboardHeight, pressed: pressed.map((p) => p.pitch), required: [], played: new Set(), colors,
         labels: new Map([...whites, ...blacks].map((p) => [p, productLabel(p, "key", value, { own: true })])),
@@ -129,7 +140,7 @@ export function PianoAppearancePreview({ value }: { value: DisplayPreferences })
       seen.disconnect();
       document.removeEventListener("visibilitychange", shown);
     };
-  }, [value, playing, tone, picture]);
+  }, [value, playing, tone, picture, scene]);
   return (
     <figure className="piano-appearance-preview">
       <figcaption>

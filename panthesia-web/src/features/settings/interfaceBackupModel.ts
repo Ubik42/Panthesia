@@ -10,7 +10,7 @@ export const settingsGroups = {
   display: [
     "pianoMaterial", "effectStyle", "barOpacity", "beatOpacity", "subdivisionOpacity", "gridSubdivision",
     "effectsEnabled", "effectsPalette", "effectsIntensity", "reduceMotion",
-    "noteStyle", "effectsDensity", "effectsGlow", "effectsWave", "effectsVersion", "handsVersion",
+    "noteStyle", "effectsDensity", "effectsGlow", "effectsWave", "effectsVersion", "handsVersion", "stageScene", "noteGlow", "ambientLights",
     "keyLabelMode", "noteLabelMode", "keyLabelsOwnOnly", "noteLabelsOwnOnly",
     "notation",
     "noteLabels",
@@ -75,7 +75,7 @@ export function decodeInterfaceBackup(text: string): InterfaceBackup {
   for (const key of fields)
     if (
       key !== "shortcuts" &&
-      !(sourcePrefs[key] === undefined && ["keyLabelMode","noteLabelMode","keyLabelsOwnOnly","noteLabelsOwnOnly","keyboardViewport","practiceView","practiceSplitAxis","practiceSplitRatio","keyboardLow","keyboardHigh","keyboardDeviceRanges","practiceFocus","pianoMaterial","effectStyle","barOpacity","beatOpacity","subdivisionOpacity","gridSubdivision","effectsEnabled","effectsPalette","effectsIntensity","reduceMotion","noteStyle","effectsDensity","effectsGlow","effectsWave","effectsVersion","handsVersion"].includes(key)) &&
+      !(sourcePrefs[key] === undefined && ["keyLabelMode","noteLabelMode","keyLabelsOwnOnly","noteLabelsOwnOnly","keyboardViewport","practiceView","practiceSplitAxis","practiceSplitRatio","keyboardLow","keyboardHigh","keyboardDeviceRanges","practiceFocus","pianoMaterial","effectStyle","barOpacity","beatOpacity","subdivisionOpacity","gridSubdivision","effectsEnabled","effectsPalette","effectsIntensity","reduceMotion","noteStyle","effectsDensity","effectsGlow","effectsWave","effectsVersion","handsVersion","stageScene","noteGlow","ambientLights"].includes(key)) &&
       !(key === "uiScale" && raw.preferences[key] === undefined) &&
       canonical(prefs[key]) !== canonical(sourcePrefs[key])
     )
