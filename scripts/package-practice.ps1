@@ -103,7 +103,12 @@ try {
         $old = Join-Path $parent ('.' + [IO.Path]::GetFileName($Destination) + '.old-' + [Guid]::NewGuid().ToString('N'))
         try { [IO.Directory]::Move($Destination, $old) } catch { throw "旧运行包正在使用（请先退出 Panthesia），新包保留在暂存目录 $stage。" }
         [IO.Directory]::Move($stage, $Destination)
-        Remove-Item -LiteralPath $old -Recurse -Force
+        # The closed program's WebView may take a moment longer to let go of the old files; the
+        # new package is already in place, so a leftover is only reported.
+        for ($try = 0; $try -lt 20 -and (Test-Path -LiteralPath $old); $try++) {
+            try { Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction Stop } catch { Start-Sleep -Milliseconds 500 }
+        }
+        if (Test-Path -LiteralPath $old) { Write-Warning "旧运行包仍被占用，未能删除：$old" }
     } else {
         [IO.Directory]::Move($stage, $Destination)
     }
