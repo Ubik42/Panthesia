@@ -31,4 +31,3 @@ name = "panthesia-service"
 path = "src/main.rs"
 
 [target.'cfg(windows)'.dependencies]
-mslnk = "0.1"

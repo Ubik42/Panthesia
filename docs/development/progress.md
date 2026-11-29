@@ -838,3 +838,11 @@
 - 检查：`cargo check --workspace --all-targets` 通过；`npm run build`（含协议校验、tsc、vite）通过。Playwright 未运行。
 
 下一入口：用户确认计划第 6 节的决定项后进入 R1 主线瘦身。
+
+## 2026-11-29 停用索引库快捷方式
+
+- 用户决定：曲库浏览交给 Keel 资源库「音乐库」（`D:\Manage\数据库\音乐库`，由 `D:\Manage\_tools\link-collections\sync\panthesia-songs.ts` 从 `D:\Music\MIDI` 的 `.panthesia` 清单同步；双击 `.url` 打开清单）。
+- `song_index`：删除 `update_shortcuts` / `write_shortcut` / `launcher` 与 `mslnk` 依赖；扫描仍跳过遗留的 `索引库`。设置页的曲目文件夹说明去掉快捷方式数量。
+- `.panthesia` 文件关联（HKCU，`Panthesia.Song` → `"<App Paths 中的 Panthesia.exe>" --play "%1"`）由用户同意后手动登记；便携包本身不登记关联（安装包仍登记）。
+- 验证：`cargo check --workspace --all-targets`、`cargo test -p panthesia-engine song_index`、`npm run build` 通过；`package-practice.ps1` 重新打包。
+

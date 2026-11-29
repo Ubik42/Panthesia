@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api";
 
-type FolderStatus = { root: string | null; songs: number; files: number; shortcuts: number; scannedAt: number | null; error: string | null };
+type FolderStatus = { root: string | null; songs: number; files: number; scannedAt: number | null; error: string | null };
 
-/** The music folder the start page searches (scanned at start-up; its 索引库 subfolder gets a
- * shortcut per organised song). */
+/** The music folder the start page searches (scanned at start-up). Browsing it as a library is
+ * Keel's 音乐库. */
 export function SongFolderSettings({ disabled }: { disabled: boolean }) {
   const [status, setStatus] = useState<FolderStatus | null>(null);
   const [error, setError] = useState("");
@@ -44,10 +44,10 @@ export function SongFolderSettings({ disabled }: { disabled: boolean }) {
       </div>
       {status?.root && (
         <p className="parameter-help">
-          {status.scannedAt ? `${status.songs} 首已整理 · ${status.files} 个文件 · 索引库中 ${status.shortcuts} 个快捷方式` : "正在扫描…"}
+          {status.scannedAt ? `${status.songs} 首已整理 · ${status.files} 个文件` : "正在扫描…"}
         </p>
       )}
-      <p className="parameter-help">启动时扫描这个文件夹，主界面可以搜索其中的全部曲目；每首整理过的曲目在其“索引库”子文件夹中有一个快捷方式。文件夹本身只读。</p>
+      <p className="parameter-help">启动时扫描这个文件夹，主界面可以搜索其中的全部曲目。文件夹本身只读；按曲库浏览请用 Keel 的“音乐库”。</p>
       {(error || status?.error) && <p role="alert">{error || status?.error}</p>}
     </section>
   );

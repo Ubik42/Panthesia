@@ -1,8 +1,8 @@
 //! Song folder index: the user's music folder (e.g. `D:\Music\MIDI`) is scanned when the program
-//! starts. Every `.panthesia` song gets a shortcut in the folder's `索引库` subfolder, and all
-//! songs (manifests, plus music files no manifest covers) can be searched from the start page.
-//! The music folder itself is only read; the index folder belongs to Panthesia: shortcuts there
-//! that no longer match a song are removed.
+//! starts, and all songs (manifests, plus music files no manifest covers) can be searched from the
+//! start page. The music folder is only read. Browsing the library belongs to Keel (its 音乐库
+//! opens a song with `Panthesia.exe --play`); the former `索引库` shortcut folder is no longer
+//! written, and the scan still skips it if an old one is left.
 use crate::manifest_store;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -46,7 +46,6 @@ pub struct Index {
     pub root: Option<PathBuf>,
     pub entries: Vec<Entry>,
     pub scanned_at: Option<u64>,
-    pub shortcuts: usize,
     pub error: Option<String>,
 }
 pub type Shared = Arc<RwLock<Index>>;
@@ -194,86 +193,12 @@ pub fn search(entries: &[Entry], query: &str) -> Vec<Entry> {
         .collect()
 }
 
-fn file_name_safe(text: &str) -> String {
-    let clean: String = text
-        .chars()
-        .map(|c| if "<>:\"/\\|?*".contains(c) || c.is_control() { '_' } else { c })
-        .collect();
-    let clean = clean.trim().trim_end_matches('.').to_string();
-    let clean: String = clean.chars().take(120).collect();
-    if clean.is_empty() { "歌曲".into() } else { clean }
-}
-
-/// Bring `root/索引库` in line with the manifests: one shortcut per song, opening it in the
-/// program at `launcher`. Returns how many shortcuts the folder holds.
-pub fn update_shortcuts(root: &Path, entries: &[Entry], launcher: &Path) -> Result<usize, String> {
-    let dir = root.join(INDEX_FOLDER);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("索引库文件夹无法创建：{e}"))?;
-    let mut wanted = Vec::new();
-    let mut names = HashSet::new();
-    for e in entries.iter().filter(|e| e.kind == "manifest") {
-        let base = file_name_safe(&match &e.artist {
-            Some(a) if !a.trim().is_empty() => format!("{} - {}", e.title, a),
-            _ => e.title.clone(),
-        });
-        let mut name = format!("{base}.lnk");
-        let mut n = 2;
-        while !names.insert(name.to_lowercase()) {
-            name = format!("{base} ({n}).lnk");
-            n += 1;
-        }
-        wanted.push((dir.join(&name), e.path.clone()));
-    }
-    let keep: HashSet<PathBuf> = wanted.iter().map(|(l, _)| l.clone()).collect();
-    if let Ok(items) = std::fs::read_dir(&dir) {
-        for item in items.flatten() {
-            let path = item.path();
-            if extension(&path) == "lnk" && !keep.contains(&path) {
-                let _ = std::fs::remove_file(&path);
-            }
-        }
-    }
-    for (link, target) in &wanted {
-        write_shortcut(link, launcher, target)?;
-    }
-    Ok(wanted.len())
-}
-
-#[cfg(windows)]
-fn write_shortcut(link: &Path, launcher: &Path, target: &Path) -> Result<(), String> {
-    let mut shell = mslnk::ShellLink::new(launcher).map_err(|e| format!("快捷方式无法生成：{e}"))?;
-    shell.set_arguments(Some(format!("\"{}\"", target.display())));
-    shell.set_name(Some(format!("用 Panthesia 打开 {}", target.display())));
-    shell.set_icon_location(Some(launcher.display().to_string()));
-    let temporary = link.with_extension("lnk.tmp");
-    shell.create_lnk(&temporary).map_err(|e| format!("快捷方式无法写入：{e}"))?;
-    std::fs::rename(&temporary, link).map_err(|e| format!("快捷方式无法写入：{e}"))
-}
-
-#[cfg(not(windows))]
-fn write_shortcut(_link: &Path, _launcher: &Path, _target: &Path) -> Result<(), String> {
-    Ok(())
-}
-
-/// The desktop program, when this process is it; the browser debug service writes no shortcuts.
-fn launcher() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let name = exe.file_name()?.to_string_lossy().to_lowercase();
-    (name == "panthesia.exe" || name == "panthesia-desktop.exe").then_some(exe)
-}
-
-/// Scan the configured folder, refresh the shortcuts and publish the new index.
+/// Scan the configured folder and publish the new index.
 pub fn refresh(data: &Path, shared: &Shared) -> Value {
     let root = configured_root(data);
     let mut next = Index { root: root.clone(), ..Index::default() };
     if let Some(root) = &root {
         next.entries = scan(root);
-        if let Some(exe) = launcher() {
-            match update_shortcuts(root, &next.entries, &exe) {
-                Ok(n) => next.shortcuts = n,
-                Err(e) => next.error = Some(e),
-            }
-        }
         next.scanned_at = Some(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64));
     }
     let status = status_of(&next);
@@ -288,7 +213,6 @@ pub fn status_of(index: &Index) -> Value {
         "root": index.root,
         "songs": index.entries.iter().filter(|e| e.kind == "manifest").count(),
         "files": index.entries.len(),
-        "shortcuts": index.shortcuts,
         "scannedAt": index.scanned_at,
         "error": index.error,
     })
@@ -307,6 +231,5 @@ mod tests {
         assert_eq!(search(&entries, "sky porter").len(), 1);
         assert_eq!(search(&entries, "周杰伦 七里").len(), 1);
         assert_eq!(search(&entries, "sky 七里").len(), 0);
-        assert_eq!(file_name_safe("a/b: c?"), "a_b_ c_");
     }
 }
