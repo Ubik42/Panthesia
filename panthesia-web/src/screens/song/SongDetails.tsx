@@ -337,7 +337,9 @@ export function SongDetails({
         <h3 id="song-version-title">演奏</h3>
         <div className="play-grid">
           <PerformanceChoice
-            items={materials.find((m) => m.kind === "performance")?.items.filter((i) => i.state !== "missing" && i.state !== "found") ?? []}
+            // The practice MIDI (练习版, step `export`) is a file for other programs and stays in
+            // the materials' output; the stage plays the song's own sources.
+            items={materials.find((m) => m.kind === "performance")?.items.filter((i) => i.state !== "missing" && i.state !== "found" && !(i.origin === "generated" && i.step === "export")) ?? []}
             disabled={locked}
             choose={(item) => switchTo(item)}
           />
