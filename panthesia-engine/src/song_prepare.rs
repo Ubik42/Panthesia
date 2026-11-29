@@ -20,8 +20,9 @@ use std::path::Path;
 
 pub(crate) const TOOL: &str = "panthesia-analysis";
 /// Raised when the analysis changes enough that unchecked drafts should be made again
-/// (2: Parncutt fingering model; 3: chords recognised within 30 ms).
-const VERSION: &str = "9";
+/// (2: Parncutt fingering model; 3: chords recognised within 30 ms; 10: all tracks split
+/// between the hands together, a melody track leaning to the right hand).
+const VERSION: &str = "10";
 
 fn draft() -> Provenance {
     let mut p = Provenance::new(Origin::Generated, Some(TOOL));

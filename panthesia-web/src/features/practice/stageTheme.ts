@@ -23,6 +23,10 @@ export function backdropFor(color: string) {
 }
 const darkInk = {
   grid: "#ccd7ea",
+  barLine: "#ffd27a",
+  beatLine: "#8fb8ff",
+  halfLine: "#c3ccda",
+  fineLine: "#8a95a8",
   keyColumn: "#a6b9d2",
   measureLabel: "#aab8cc",
   chord: "#c9d7ff",
@@ -32,6 +36,10 @@ const darkInk = {
 };
 const lightInk = {
   grid: "#5d6b82",
+  barLine: "#a35f00",
+  beatLine: "#2f5bb5",
+  halfLine: "#6b7688",
+  fineLine: "#98a1b0",
   keyColumn: "#7f8da3",
   measureLabel: "#5a6678",
   chord: "#3d4f8f",
@@ -74,6 +82,11 @@ export const stageAtmospheres = {
 
 export const stageInk = {
   grid: "#ccd7ea",
+  /** Grid levels: bar line, beat, half beat, finer subdivisions. */
+  barLine: "#ffd27a",
+  beatLine: "#8fb8ff",
+  halfLine: "#c3ccda",
+  fineLine: "#8a95a8",
   keyColumn: "#a6b9d2",
   measureLabel: "#aab8cc",
   required: "#efd484",

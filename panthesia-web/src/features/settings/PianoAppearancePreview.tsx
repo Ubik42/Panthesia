@@ -8,6 +8,7 @@ import { PianoEffects, effectPalettes } from "../practice/pianoEffects";
 import { createWaterfallLayer } from "../practice/waterfallLayer";
 import { presetUrl, useImageTone } from "../../stage/backgroundPresets";
 import { sceneById } from "../practice/effects/stageThemes";
+import { paintGrid } from "../../stage/waterfallGrid";
 import { useStageBackground } from "../../stage/stageBackground";
 import "./pianoAppearance.css";
 
@@ -34,6 +35,7 @@ const add = (at: number, pitch: number, length: number, hand: "left" | "right", 
 add(5.7, 48, 1.4, "left", 120);
 for (const p of [60, 64, 67, 72, 76]) add(5.7, p, 1.4, "right", 112);
 const LOOP = 7.6, LEAD = 1.6;
+const previewMeasures = Array.from({ length: 12 }, (_, i) => ({ startTick: (i - 2) * 1920, endTick: (i - 1) * 1920, numerator: 4, denominator: 4 }));
 
 /** The stage in miniature: the same waterfall layer, keyboard and effects as the practice stage, playing a loop. */
 export function PianoAppearancePreview({ value }: { value: DisplayPreferences }) {
@@ -85,6 +87,9 @@ export function PianoAppearancePreview({ value }: { value: DisplayPreferences })
       });
       const time = playing ? (((now - start) / 1000) % (LOOP + LEAD)) - LEAD : 0;
       const pps = baseline / 1.6;
+      // The phrase is in 4/4 with a bar every 1.2 s: 480 ticks to the beat.
+      const ticksPerSecond = 480 / 0.3, now_tick = time * ticksPerSecond;
+      paintGrid(layer, [{ start: now_tick, end: now_tick + 1.6 * ticksPerSecond, offset: 0 }], previewMeasures, 480, now_tick, pps / ticksPerSecond, baseline, width, value);
       const pressed: { pitch: number; color: string; velocity: number; identity: string }[] = [];
       const colors = new Map<number, string>();
       const strength = value.effectsIntensity / 100;

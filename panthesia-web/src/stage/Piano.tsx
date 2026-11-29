@@ -18,6 +18,7 @@ import { WaterfallLabels } from "../features/practice/waterfallLabels";
 import { createWaterfallLayer } from "../features/practice/waterfallLayer";
 import { applyStageInk, backdropFor, luminance, pitchColors, stageAtmospheres, stageInk } from "../features/practice/stageTheme";
 import { sceneById } from "../features/practice/effects/stageThemes";
+import { paintGrid } from "./waterfallGrid";
 import { useStageBackground } from "./stageBackground";
 import { presetUrl, useImageTone } from "./backgroundPresets";
 import { paintWoodFloor } from "./woodFloor";
@@ -468,56 +469,7 @@ export function Piano({
           });
       }
       // The next cycle reuses the source grid and an offset, never the following song measures.
-      for (let kind = 2; kind >= 0; kind--) {
-        const opacity =
-          (kind === 0
-            ? display.barOpacity
-            : kind === 1
-              ? display.beatOpacity
-              : display.subdivisionOpacity) / 100;
-        if (!opacity) continue;
-        const thickness = kind === 0 ? 1.5 : kind === 1 ? 0.9 : 0.65;
-        const dash = kind === 2 ? ([3, 5] as const) : undefined;
-        for (const window of windows) {
-          const first = Math.max(
-            0,
-            after(measures, window.start, (m) => m.startTick) - 1,
-          );
-          for (let mi = first; mi < measures.length; mi++) {
-            const m = measures[mi];
-            if (m.startTick > window.end) break;
-            if (m.endTick < window.start) continue;
-            const beatTicks = (song!.ppq * 4) / m.denominator,
-              step = Math.min(
-                beatTicks,
-                (song!.ppq * 4) / display.gridSubdivision,
-              );
-            for (
-              let line = Math.max(
-                0,
-                Math.ceil((window.start - m.startTick) / step),
-              );
-              m.startTick + line * step <
-              Math.min(m.endTick, window.end) - 0.01;
-              line++
-            ) {
-              const t = m.startTick + line * step,
-                type =
-                  line === 0
-                    ? 0
-                    : Math.abs(
-                          (t - m.startTick) / beatTicks -
-                            Math.round((t - m.startTick) / beatTicks),
-                        ) < 0.001
-                      ? 1
-                      : 2;
-              if (type !== kind) continue;
-              const y = baseline - (t + window.offset - tick) * pixels;
-              layer.rect(0, y - thickness / 2, width, thickness, stageInk.grid, opacity, dash);
-            }
-          }
-        }
-      }
+      paintGrid(layer, windows, measures, song?.ppq ?? 480, tick, pixels, baseline, width, display);
       // Bar labels: numbers inside each section (or the song), section names, the meter only
       // where it changes and only when asked for.
       const sectionItems = song?.sections?.items.length ? song.sections.items : null;

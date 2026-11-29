@@ -153,11 +153,40 @@ pub fn propose(
     reference: u8,
     profiles: [HandSpanProfile; 2],
 ) -> Result<Vec<HandProposal>, String> {
-    let t = file
+    if !file.tracks.iter().any(|t| t.track_id == track) {
+        return Err("音轨不存在".into());
+    }
+    propose_tracks(file, config, assigned, &[track], range, reference, profiles, &HashMap::new(), false)
+}
+
+/// Split the notes of several tracks between the hands together, so that what sounds at the
+/// same time in different tracks (a melody track over an accompaniment track) is shared out as
+/// one texture. `leaning` adds a cost per note of a track played by the other hand than the
+/// one it leans to (a melody track to the right hand). With `least_bad`, a group no layout
+/// fits within the hands' reach still gets the least stretched one (drafts); without it such
+/// notes are left to the player (`Other`, the interactive suggestion).
+#[allow(clippy::too_many_arguments)]
+pub fn propose_tracks(
+    file: &MidiFile,
+    config: &SongConfig,
+    assigned: &HashMap<(usize, usize), PracticePart>,
+    tracks: &[usize],
+    range: (usize, usize),
+    reference: u8,
+    profiles: [HandSpanProfile; 2],
+    leaning: &HashMap<usize, (PracticePart, f64)>,
+    least_bad: bool,
+) -> Result<Vec<HandProposal>, String> {
+    let all: Vec<(usize, usize, &panthesia_music::MidiNote)> = file
         .tracks
         .iter()
-        .find(|t| t.track_id == track)
-        .ok_or("音轨不存在")?;
+        .filter(|t| tracks.contains(&t.track_id))
+        .flat_map(|t| t.notes.iter().enumerate().filter(|(_, n)| n.channel != 9).map(move |(i, n)| (t.track_id, i, n)))
+        .collect();
+    // Under the sustain pedal a key may be let go early: the hand is free to move on, so a
+    // long pedalled note does not hold the hand open (as in the fingering planner).
+    let sustain = file.sustain_spans();
+    let release = |n: &panthesia_music::MidiNote| panthesia_music::required_release(&sustain, n.start, n.end);
     let (a, b) = range;
     if a == 0 || a > b || b > file.musical_time.measures.len() || reference > 127 {
         return Err("分手参考位置或小节范围无效".into());
@@ -168,14 +197,8 @@ pub fn propose(
     let end = file
         .tempo_track
         .pulses_to_duration(file.musical_time.measures[b - 1].end_tick);
-    let mut order: Vec<_> = t
-        .notes
-        .iter()
-        .enumerate()
-        .filter(|(_, n)| n.start >= start && n.start < end)
-        .map(|(i, _)| i)
-        .collect();
-    order.sort_by_key(|&i| (t.notes[i].start, t.notes[i].note, i));
+    let mut order: Vec<usize> = (0..all.len()).filter(|&k| all[k].2.start >= start && all[k].2.start < end).collect();
+    order.sort_by_key(|&k| (all[k].2.start, all[k].2.note, all[k].0, all[k].1));
     if order.is_empty() {
         return Err("这个选段没有音符".into());
     }
@@ -186,18 +209,16 @@ pub fn propose(
     for i in order {
         if groups
             .last()
-            .is_none_or(|g| t.notes[g[0]].start != t.notes[i].start)
+            .is_none_or(|g| all[g[0]].2.start != all[i].2.start)
         {
             groups.push(vec![]);
         }
         groups.last_mut().unwrap().push(i);
     }
-    let initial_held: Vec<_> = t
-        .notes
+    let initial_held: Vec<_> = all
         .iter()
-        .enumerate()
-        .filter(|(_, note)| note.start < start && note.end > start)
-        .map(|(index, note)| (note.note, note.end, part(config, assigned, track, index)))
+        .filter(|(_, _, note)| note.start < start && release(note) > start)
+        .map(|&(track, index, note)| (note.note, release(note), part(config, assigned, track, index)))
         .collect();
     let mut initial_centers = [f64::from(reference) - 12., f64::from(reference) + 7.];
     for (side, hand) in [PracticePart::LeftHand, PracticePart::RightHand]
@@ -221,12 +242,12 @@ pub fn propose(
         chain: None,
     }];
     for group in groups {
-        let onset = t.notes[group[0]].start;
+        let onset = all[group[0]].2.start;
         let anchors: Vec<_> = group
             .iter()
-            .map(|&index| {
+            .map(|&k| {
                 assigned
-                    .get(&(track, index))
+                    .get(&(all[k].0, all[k].1))
                     .copied()
                     .filter(|hand| *hand != PracticePart::Other)
             })
@@ -264,23 +285,29 @@ pub fn propose(
                     }
                     let pitches: Vec<_> = indices
                         .iter()
-                        .map(|&i| f64::from(t.notes[i].note))
+                        .map(|&k| f64::from(all[k].2.note))
                         .collect();
                     let center = pitches.iter().sum::<f64>() / pitches.len() as f64;
                     cost += (center - centers[side]).abs() * 0.12;
                     centers[side] = center;
-                    let mut all = pitches.clone();
-                    all.extend(
+                    let mut span = pitches.clone();
+                    span.extend(
                         held.iter()
                             .filter(|(_, _, h)| *h == hand)
                             .map(|(p, _, _)| f64::from(*p)),
                     );
-                    let reach = all.iter().copied().fold(f64::NEG_INFINITY, f64::max)
-                        - all.iter().copied().fold(f64::INFINITY, f64::min);
+                    let reach = span.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+                        - span.iter().copied().fold(f64::INFINITY, f64::min);
                     let comfortable = f64::from(profiles[side].comfortable_span());
+                    // Beyond the hand's reach: for drafts the layout stays possible but very costly,
+                    // so the least bad split is chosen where none fits (an arrangement thicker
+                    // than two hands) instead of giving the whole chord up.
                     if reach > comfortable + 2. {
-                        valid = false;
-                        break;
+                        if !least_bad {
+                            valid = false;
+                            break;
+                        }
+                        cost += 40. + (reach - comfortable - 2.).powi(2) * 6.;
                     }
                     let stretched = reach > comfortable;
                     cost += (reach - comfortable).max(0.).powi(2) * 3.;
@@ -290,7 +317,12 @@ pub fn propose(
                         (f64::from(reference) - center).max(0.) * 0.04
                     };
                     for &i in &indices {
-                        let n = &t.notes[i];
+                        let (track, index, n) = all[i];
+                        if let Some(&(lean, weight)) = leaning.get(&track) {
+                            if lean != hand {
+                                cost += weight;
+                            }
+                        }
                         if held
                             .iter()
                             .any(|(pitch, end, _)| *pitch == n.note && *end > onset)
@@ -299,7 +331,7 @@ pub fn propose(
                             break;
                         }
                         let anchor = assigned
-                            .get(&(track, i))
+                            .get(&(track, index))
                             .is_some_and(|p| *p != PracticePart::Other);
                         let confidence = if anchor {
                             100
@@ -328,7 +360,7 @@ pub fn propose(
                             "结合前后旋律连续性与参考手位；单声部需要确认"
                         };
                         assignments.push((i, hand, confidence, reason));
-                        held.push((n.note, n.end, hand));
+                        held.push((n.note, release(n), hand));
                     }
                 }
                 if valid {
@@ -349,11 +381,11 @@ pub fn propose(
             for previous in &mut beams {
                 let fallback: Vec<_> = group
                     .iter()
-                    .map(|&index| {
+                    .map(|&k| {
                         (
-                            index,
+                            k,
                             assigned
-                                .get(&(track, index))
+                                .get(&(all[k].0, all[k].1))
                                 .copied()
                                 .filter(|hand| *hand != PracticePart::Other)
                                 .unwrap_or(PracticePart::Other),
@@ -368,9 +400,9 @@ pub fn propose(
                 }));
                 previous.held.retain(|(_, end, _)| *end > onset);
                 let mut centers = [Vec::<f64>::new(), Vec::<f64>::new()];
-                for (index, hand, _, _) in fallback {
-                    let note = &t.notes[index];
-                    previous.held.push((note.note, note.end, hand));
+                for (k, hand, _, _) in fallback {
+                    let note = all[k].2;
+                    previous.held.push((note.note, release(note), hand));
                     if hand == PracticePart::LeftHand {
                         centers[0].push(f64::from(note.note));
                     } else if hand == PracticePart::RightHand {
@@ -393,8 +425,8 @@ pub fn propose(
     let mut output = vec![];
     let mut chain = beams[0].chain.clone();
     while let Some(node) = chain {
-        for &(i, hand, confidence, reason) in &node.assignments {
-            let n = &t.notes[i];
+        for &(k, hand, confidence, reason) in &node.assignments {
+            let (track, i, n) = all[k];
             let tick = file
                 .tempo_track
                 .seconds_to_pulses(n.start.as_secs_f64())

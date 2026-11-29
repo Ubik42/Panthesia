@@ -143,7 +143,7 @@ export const displayDefaults: DisplayPreferences = {
   practiceView: "combined", practiceSplitAxis: "auto", practiceSplitRatio: 55, scorePaper: "transparent", homeGrid: "normal", theme: "light", stageColor: "#ffffff", backgroundImage: "preset:night", backgroundImageOpacity: 100,
   // The first stage theme (星河), as `stageThemes[0]` in effects/stageThemes.ts.
   pianoMaterial: "glass", effectStyle: "stardust", noteStyle: "neon",
-  barOpacity: 45, beatOpacity: 18, subdivisionOpacity: 12, gridSubdivision: 8,
+  barOpacity: 70, beatOpacity: 40, subdivisionOpacity: 30, gridSubdivision: 16,
   virtualHands: false, virtualHandOpacity: 100, handCamera: "top", handsVersion: 2,
   effectsEnabled: true,
   effectsPalette: "violet",
@@ -151,7 +151,7 @@ export const displayDefaults: DisplayPreferences = {
   effectsDensity: 60,
   effectsGlow: 60,
   effectsWave: false,
-  effectsVersion: 3,
+  effectsVersion: 4,
   stageScene: "stars",
   noteGlow: 70,
   ambientLights: true,
@@ -193,11 +193,18 @@ export const codeLabel = (code: string) =>
   code.replace(/^(Key|Digit)/, "");
 /** Deliberate changes to settings saved by earlier versions (not conflicts):
  * - 2026-11-30: the hand animation is off by default (`handsVersion` 2);
- * - 2026-11-30: settings from before the stage themes start on the first theme (`effectsVersion` 3). */
+ * - 2026-11-30: settings from before the stage themes start on the first theme (`effectsVersion` 3);
+ * - 2026-11-30: a grid on the old soft defaults takes the new ones (`effectsVersion` 4). */
 export function migrateDisplayPreferences(saved: Partial<DisplayPreferences>): Partial<DisplayPreferences> {
   let raw = saved;
   if ((raw.handsVersion ?? 0) < 2) raw = { ...raw, virtualHands: false, handCamera: "top", handsVersion: 2 };
   if ((raw.effectsVersion ?? 0) < 3) raw = { ...raw, ...themePatch(stageThemes[0]), effectsVersion: 3 };
+  // 2026-11-30: the grid draws each level in its own style; a grid still on the old soft
+  // defaults (8ths, 45 / 18 / 12) takes the new ones.
+  if ((raw.effectsVersion ?? 0) < 4) {
+    const old = (raw.gridSubdivision ?? 8) === 8 && (raw.barOpacity ?? 45) === 45 && (raw.beatOpacity ?? 18) === 18 && (raw.subdivisionOpacity ?? 12) === 12;
+    raw = { ...raw, ...(old ? { gridSubdivision: 16, barOpacity: 70, beatOpacity: 40, subdivisionOpacity: 30 } : {}), effectsVersion: 4 };
+  }
   return raw;
 }
 export function readDisplayPreferences(): DisplayPreferences {
@@ -241,10 +248,10 @@ export function normalizeDisplayPreferences(
     effectsDensity: size(raw.effectsDensity, 0, 100, 60),
     effectsGlow: size(raw.effectsGlow, 0, 100, 60),
     effectsWave: raw.effectsWave === true,
-    effectsVersion: 3,
-    barOpacity: size(raw.barOpacity, 0, 100, 45),
-    beatOpacity: size(raw.beatOpacity, 0, 100, 18),
-    subdivisionOpacity: size(raw.subdivisionOpacity, 0, 100, 12),
+    effectsVersion: 4,
+    barOpacity: size(raw.barOpacity, 0, 100, 70),
+    beatOpacity: size(raw.beatOpacity, 0, 100, 40),
+    subdivisionOpacity: size(raw.subdivisionOpacity, 0, 100, 30),
     gridSubdivision: raw.gridSubdivision === 4 || raw.gridSubdivision === 16 || raw.gridSubdivision === 32 ? raw.gridSubdivision : 8,
     virtualHands: raw.virtualHands === true,
     virtualHandOpacity: size(raw.virtualHandOpacity,20,100,100),

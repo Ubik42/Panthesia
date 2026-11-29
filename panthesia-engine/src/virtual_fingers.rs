@@ -1,6 +1,6 @@
 //! Hands and fingering for the virtual hands where the song has none (R8). Notes whose track
-//! has no hand are split by the hand planner (`hands::propose`, measure chunks of at most
-//! 2000 notes); each hand's notes then go to the fingering planner with the saved fingers as
+//! has no hand are split by the hand planner (`hands::propose_tracks`, all such tracks together,
+//! measure chunks of at most 2000 notes); each hand's notes then go to the fingering planner with the saved fingers as
 //! fixed anchors. The result only drives the animation and is never written to the song.
 use crate::player::Player;
 use panthesia_core::{
@@ -23,9 +23,13 @@ pub struct PlannedFinger {
 const CHUNK: usize = 2000;
 
 impl Player {
-    /// The hand of every pitched note: the song's own, else the planner's.
+    /// The hand of every pitched note: the song's own, else the planner's. All tracks without
+    /// hands are split together: a melody track and an accompaniment track sound at the same
+    /// time and share the two hands (split one by one, each would take both hands and the
+    /// sum would be unplayable).
     fn planned_parts(&self, file: &panthesia_music::MidiFile) -> HashMap<(usize, usize), PracticePart> {
         let mut parts = HashMap::new();
+        let mut open: Vec<usize> = Vec::new();
         for track in file.tracks.iter().filter(|t| t.has_other_than_drums) {
             let mut unassigned = false;
             for (index, note) in track.notes.iter().enumerate() {
@@ -39,53 +43,63 @@ impl Player {
                     _ => unassigned = true,
                 }
             }
-            if !unassigned {
-                continue;
+            if unassigned {
+                open.push(track.track_id);
             }
-            // Measure ranges of at most CHUNK notes each.
-            let measures = &file.musical_time.measures;
-            let starts: Vec<u64> = track.notes.iter().map(|n| file.tempo_track.seconds_to_pulses(n.start.as_secs_f64()) as u64).collect();
-            let mut first = 1;
-            while first <= measures.len() {
-                let mut last = first;
-                let mut count = 0;
-                while last <= measures.len() {
-                    let m = &measures[last - 1];
-                    let inside = starts.iter().filter(|&&t| t >= m.start_tick && t < m.end_tick).count();
-                    if count + inside > CHUNK && last > first {
-                        break;
-                    }
-                    count += inside;
-                    last += 1;
+        }
+        if open.is_empty() {
+            return parts;
+        }
+        let leaning = track_leaning(file, &open);
+        // Measure ranges of at most CHUNK notes (all open tracks together) each.
+        let measures = &file.musical_time.measures;
+        let starts: Vec<u64> = file
+            .tracks
+            .iter()
+            .filter(|t| open.contains(&t.track_id))
+            .flat_map(|t| t.notes.iter().filter(|n| n.channel != 9))
+            .map(|n| file.tempo_track.seconds_to_pulses(n.start.as_secs_f64()) as u64)
+            .collect();
+        let mut first = 1;
+        while first <= measures.len() {
+            let mut last = first;
+            let mut count = 0;
+            while last <= measures.len() {
+                let m = &measures[last - 1];
+                let inside = starts.iter().filter(|&&t| t >= m.start_tick && t < m.end_tick).count();
+                if count + inside > CHUNK && last > first {
+                    break;
                 }
-                let range = (first, (last - 1).max(first));
-                if count > 0 {
-                    let profiles = [HandSpanProfile::Standard; 2];
-                    let result = crate::hands::propose(file, &self.config, &self.note_hands, track.track_id, range, 60, profiles);
-                    if let Ok(proposals) = result {
-                        // Where the planner gives up (same-key overlaps, chords it cannot
-                        // split) the user is asked; the animation splits at the midpoint
-                        // between the two hands' average pitch instead.
-                        let average = |hand: PracticePart| {
-                            let pitches: Vec<f64> = proposals.iter().filter(|p| p.part == hand).map(|p| f64::from(p.pitch)).collect();
-                            (!pitches.is_empty()).then(|| pitches.iter().sum::<f64>() / pitches.len() as f64)
-                        };
-                        let middle = match (average(PracticePart::LeftHand), average(PracticePart::RightHand)) {
-                            (Some(l), Some(r)) => (l + r) / 2.0,
-                            _ => 60.0,
-                        };
-                        for p in proposals {
-                            let part = match p.part {
-                                PracticePart::Other if f64::from(p.pitch) < middle => PracticePart::LeftHand,
-                                PracticePart::Other => PracticePart::RightHand,
-                                part => part,
-                            };
-                            parts.entry((p.track, p.index)).or_insert(part);
-                        }
-                    }
-                }
-                first = range.1 + 1;
+                count += inside;
+                last += 1;
             }
+            let range = (first, (last - 1).max(first));
+            if count > 0 {
+                let profiles = [HandSpanProfile::Standard; 2];
+                let result = crate::hands::propose_tracks(file, &self.config, &self.note_hands, &open, range, 60, profiles, &leaning, true);
+                if let Ok(proposals) = result {
+                    // Where the planner gives up (same-key overlaps, chords it cannot
+                    // split) the user is asked; the animation splits at the midpoint
+                    // between the two hands' average pitch instead.
+                    let average = |hand: PracticePart| {
+                        let pitches: Vec<f64> = proposals.iter().filter(|p| p.part == hand).map(|p| f64::from(p.pitch)).collect();
+                        (!pitches.is_empty()).then(|| pitches.iter().sum::<f64>() / pitches.len() as f64)
+                    };
+                    let middle = match (average(PracticePart::LeftHand), average(PracticePart::RightHand)) {
+                        (Some(l), Some(r)) => (l + r) / 2.0,
+                        _ => 60.0,
+                    };
+                    for p in proposals {
+                        let part = match p.part {
+                            PracticePart::Other if f64::from(p.pitch) < middle => PracticePart::LeftHand,
+                            PracticePart::Other => PracticePart::RightHand,
+                            part => part,
+                        };
+                        parts.entry((p.track, p.index)).or_insert(part);
+                    }
+                }
+            }
+            first = range.1 + 1;
         }
         parts
     }
@@ -132,4 +146,40 @@ impl Player {
         }
         Ok(out)
     }
+}
+
+/// Which hand a track leans to, when several tracks are split together: a melody (nearly
+/// always one note at a time, the highest of the tracks) to the right hand, a bass line (one
+/// note at a time, the lowest) to the left. The weight is the cost of a note played by the
+/// other hand, against 0.12 per semitone the hand moves.
+fn track_leaning(file: &panthesia_music::MidiFile, tracks: &[usize]) -> HashMap<usize, (PracticePart, f64)> {
+    let mut stats = Vec::new();
+    for t in file.tracks.iter().filter(|t| tracks.contains(&t.track_id)) {
+        let notes: Vec<_> = t.notes.iter().filter(|n| n.channel != 9).collect();
+        if notes.len() < 8 {
+            continue;
+        }
+        let mut single = 0usize;
+        for (i, n) in notes.iter().enumerate() {
+            let together = notes[i.saturating_sub(4)..(i + 5).min(notes.len())].iter().filter(|m| m.start == n.start).count();
+            if together == 1 {
+                single += 1;
+            }
+        }
+        let mean = notes.iter().map(|n| f64::from(n.note)).sum::<f64>() / notes.len() as f64;
+        stats.push((t.track_id, single as f64 / notes.len() as f64, mean));
+    }
+    let mut leaning = HashMap::new();
+    if stats.len() < 2 {
+        return leaning;
+    }
+    let highest = stats.iter().max_by(|a, b| a.2.total_cmp(&b.2)).copied();
+    let lowest = stats.iter().min_by(|a, b| a.2.total_cmp(&b.2)).copied();
+    if let Some((track, mono, _)) = highest.filter(|s| s.1 >= 0.8) {
+        leaning.insert(track, (PracticePart::RightHand, 3.0 + 3.0 * mono));
+    }
+    if let Some((track, mono, _)) = lowest.filter(|s| s.1 >= 0.8 && Some(s.0) != highest.map(|h| h.0)) {
+        leaning.insert(track, (PracticePart::LeftHand, 2.0 + 2.0 * mono));
+    }
+    leaning
 }

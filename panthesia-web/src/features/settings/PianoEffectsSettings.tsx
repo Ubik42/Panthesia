@@ -90,9 +90,10 @@ export function PianoEffectsSettings({ value, change }: { value: DisplayPreferen
         <Percent label="小节线" value={value.barOpacity} change={(barOpacity) => change({ barOpacity })} />
         <Percent label="拍线" value={value.beatOpacity} change={(beatOpacity) => change({ beatOpacity })} />
         <Percent label="细分线" value={value.subdivisionOpacity} change={(subdivisionOpacity) => change({ subdivisionOpacity })} />
+        <p className="parameter-help">小节线为金色实线，拍线为蓝色实线，半拍为长虚线，更细的分割为点线；每隔一拍有一条浅色底纹。6/8、9/8、12/8 按附点四分音符分拍。</p>
         <div className="settings-row-actions">
           <button type="button" onClick={() => change({ gridSubdivision: 16, barOpacity: 75, beatOpacity: 45, subdivisionOpacity: 30 })}>清楚对拍</button>
-          <button type="button" onClick={() => change({ gridSubdivision: 8, barOpacity: 45, beatOpacity: 18, subdivisionOpacity: 12 })}>柔和网格</button>
+          <button type="button" onClick={() => change({ gridSubdivision: 8, barOpacity: 55, beatOpacity: 25, subdivisionOpacity: 18 })}>柔和网格</button>
           <button type="button" onClick={() => change({ barOpacity: 0, beatOpacity: 0, subdivisionOpacity: 0 })}>隐藏网格</button>
         </div>
       </section>
