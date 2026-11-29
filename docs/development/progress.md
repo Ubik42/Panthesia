@@ -2,6 +2,13 @@
 
 每轮一条，新记录在上。计划与阶段定义见 [current-plan.md](current-plan.md)。
 
+## 2026-11-29 · 修复“练习设置已在程序外改变”误报（听完一首歌再开另一首时出现）
+
+- 原因：后台操作（换歌、练习编辑、谱面管理）开始前的 `validate_registry` 把磁盘上的 `web-preferences.json` / `web-practice-history.ron` 与程序内存中的设置整体比较，不一致就报“在程序外改变”。但内存里的设置本来就会与文件不同：打开带清单的歌曲时会把清单里的逐曲设置读进内存而不写回、自动选择的量化版本、尚未保存的选择等。于是正常使用中就会误报，之后的换歌和保存都被拦下。日志确认当时只有一个 Panthesia 进程。
+- 修复：`atomic_file` 增加“已见内容”记录：启动时登记这两个文件（`watch`），此后本进程每次写入都会更新它的内容哈希；`changed_elsewhere` 只在文件与本进程最后一次读写的内容不同时返回真。`validate_registry` 改用它，内存与文件的差异不再算冲突，真被其他程序改过时仍会提示。
+- 未改：`practice_edit::validate_practice_annotations`（指法、分手、小节标注）仍是内存与清单比较，逐曲文件位置不同，暂未换成同样的机制；如再出现同类提示再处理。
+- 检查：`cargo check`、`cargo test -p panthesia-engine -- --skip package_commands`（98 通过）、`npm run build`。
+
 ## 2026-11-25 · 曲库搜索：歌曲文件夹里的文件不再单列；搜索结果显示封面
 
 - 原因：曲目文件夹扫描把所有 MIDI 都列为曲目，只排除清单直接引用的文件；标准布局的歌曲文件夹里 `转录/`（转录工程的 runs、exports、stems）中的 `piano_raw`、`score` 因此各自成了一条。现在有清单的文件夹及其子文件夹里的音乐文件都归这首歌，不再单列；`转录` 文件夹不扫描。

@@ -261,30 +261,16 @@ impl Context {
     }
     pub(super) fn validate_registry(&self) -> Result<(), String> {
         let data = &self.data;
-        // Capture the initial registry before any read-modify-write operation.
-        let disk = Preferences::load(&data.join("web-preferences.json"))?;
-        if serde_json::to_value(&disk).map_err(|e| e.to_string())?
-            != serde_json::to_value(self.preferences.as_ref().ok_or("谱面设置快照缺失")?)
-                .map_err(|e| e.to_string())?
-        {
+        self.preferences.as_ref().ok_or("谱面设置快照缺失")?;
+        self.history.as_ref().ok_or("谱面历史快照缺失")?;
+        // Changed outside: the file differs from what this process itself last read or wrote.
+        // The program's own state may differ from the file at any time (settings read from a
+        // song's manifest, choices not yet saved) and is not a conflict; comparing it with the
+        // file reported "changed outside" for ordinary use (2026-11-29).
+        if atomic_file::changed_elsewhere(&data.join("web-preferences.json")).map_err(|e| e.to_string())? {
             return Err("练习设置已在程序外改变，请重新启动后再保存".into());
         }
-        let history_path = data.join("web-practice-history.ron");
-        let disk_history = match atomic_file::read(&history_path) {
-            Ok(bytes) => PracticeHistoryStore::from_snapshot_bytes(history_path, &bytes)?,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                PracticeHistoryStore::empty(history_path)
-            }
-            Err(error) => return Err(error.to_string()),
-        };
-        if disk_history.snapshot_bytes().map_err(|e| e.to_string())?
-            != self
-                .history
-                .as_ref()
-                .ok_or("谱面历史快照缺失")?
-                .snapshot_bytes()
-                .map_err(|e| e.to_string())?
-        {
+        if atomic_file::changed_elsewhere(&data.join("web-practice-history.ron")).map_err(|e| e.to_string())? {
             return Err("练习历史已在程序外改变，请重新启动后再保存".into());
         }
         Ok(())
