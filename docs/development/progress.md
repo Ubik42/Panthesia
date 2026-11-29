@@ -852,4 +852,5 @@
 - 用户决定：Panthesia 只从 `.panthesia` 清单打开歌曲。启动参数、拖入、打开对话框只接受 `.panthesia`；安装包文件关联只登记 `.panthesia`。
 - `Engine::open_file` 仍接受三类音乐文件：已定位清单登记的文件（切换版本）、录音目录内的录音、程序数据目录内的文件（启动检查）。其他 MIDI/乐谱提示先创建清单。
 - 开始页搜索只列清单。`recording_save::recordings_dir(data, silent)` 抽成独立函数，供 Player 与打开检查共用。
-- 批量建清单：`Panthesia.exe new --spec <规格.json>`（`song_init.rs`）。新清单把主版本写在同一文件夹；已有清单只补缺失的标题、艺人、metadata 键、未登记的版本与封面，不覆盖。
+- 批量建清单：`Panthesia.exe new --spec <规格.json>`（`song_init.rs`）。新清单把主版本写在同一文件夹；歌曲文件夹内（含子目录）的版本、原曲与封面原位引用，不复制；已有清单只补缺失的标题、艺人、metadata 键与未登记的文件，不覆盖。
+- 已为 `D:MusicMIDI` 的周杰伦（126）、Mutopia（521）、POP909（909）建清单。

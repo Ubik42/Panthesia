@@ -141,11 +141,17 @@ impl Player {
 }
 
 /// Add a file to a manifest with the song-files rules (also used by `panthesia new`).
+/// Bulk manifest creation (`song_init`): a file inside the song folder, subfolders included,
+/// is referenced where it is; only a file from elsewhere is brought in.
 pub(crate) fn add_file(m: &mut Manifest, dir: &Path, path: &Path, role: &str, stem: Option<String>, label: Option<String>) -> Result<(), String> {
-    add(m, dir, path, role, stem, label)
+    add_in_place(m, dir, path, role, stem, label, true)
 }
 
 fn add(m: &mut Manifest, dir: &Path, path: &Path, role: &str, stem: Option<String>, label: Option<String>) -> Result<(), String> {
+    add_in_place(m, dir, path, role, stem, label, false)
+}
+
+fn add_in_place(m: &mut Manifest, dir: &Path, path: &Path, role: &str, stem: Option<String>, label: Option<String>, keep_inside: bool) -> Result<(), String> {
     if !ROLES.contains(&role) {
         return Err(format!("不支持的文件角色：{role}"));
     }
@@ -166,7 +172,11 @@ fn add(m: &mut Manifest, dir: &Path, path: &Path, role: &str, stem: Option<Strin
         }
     }
     // A file outside the song folder is brought in under the song's name (standard layout).
-    let relative = manifest_store::adopt_file(dir, m, &path, role, stem.as_deref(), label.as_deref())?;
+    let inside = manifest_store::relative_path(dir, &path).filter(|rel| keep_inside && !rel.starts_with("../"));
+    let relative = match inside {
+        Some(rel) => rel,
+        None => manifest_store::adopt_file(dir, m, &path, role, stem.as_deref(), label.as_deref())?,
+    };
     if m.files.iter().any(|f| f.path.eq_ignore_ascii_case(&relative)) {
         return Err("这个文件已经登记在歌曲清单中".into());
     }

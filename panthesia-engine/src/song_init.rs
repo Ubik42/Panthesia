@@ -4,7 +4,7 @@
 //! the main performance and references the other files in the same folder).
 //!
 //! The spec is a JSON array; each entry:
-//! `{ "manifest": <path>, "main": <midi>, "versions": [<midi>...], "cover": <image>,
+//! `{ "manifest": <path>, "main": <midi>, "versions": [<midi>...], "sources": [<audio>...], "cover": <image>,
 //!    "title": ..., "artist": ..., "metadata": { ... } }`.
 //! An existing manifest is completed, never overwritten: missing title, artist and metadata
 //! keys are filled and files it does not reference yet are added. Output: one JSON summary.
@@ -22,6 +22,9 @@ struct Entry {
     #[serde(default)]
     versions: Vec<PathBuf>,
     cover: Option<PathBuf>,
+    /// Original recordings (role `source`).
+    #[serde(default)]
+    sources: Vec<PathBuf>,
     title: Option<String>,
     artist: Option<String>,
     #[serde(default)]
@@ -32,7 +35,7 @@ struct Entry {
 fn version_label(file: &Path, main: &Path) -> Option<String> {
     let name = file.file_stem()?.to_string_lossy().to_string();
     let song = main.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    let label = name.replace(&song, "").trim_matches(|c: char| c.is_whitespace() || "-_·（）()[]【】+".contains(c)).to_string();
+    let label = name.replace(&song, "").trim_matches(|c: char| c.is_whitespace() || "-_·（）()[]【】《》「」+".contains(c)).to_string();
     Some(if label.is_empty() { name } else { label })
 }
 
@@ -74,6 +77,12 @@ fn ensure(entry: &Entry) -> Result<&'static str, String> {
     for version in &entry.versions {
         if !known(m, version) {
             song_files::add_file(m, &dir, version, "performance", None, version_label(version, &entry.main))?;
+            changed = true;
+        }
+    }
+    for source in &entry.sources {
+        if !known(m, source) {
+            song_files::add_file(m, &dir, source, "source", None, None)?;
             changed = true;
         }
     }
