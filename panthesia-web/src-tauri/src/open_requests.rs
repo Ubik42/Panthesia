@@ -73,15 +73,16 @@ pub fn take_open_requests(queue: tauri::State<'_, Queue>) -> Vec<Request> {
 mod tests {
     use super::*;
     #[test]
-    fn launch_arguments_keep_only_existing_openable_files() {
+    fn launch_arguments_keep_only_existing_song_manifests() {
         let dir = std::env::temp_dir().join(format!("panthesia-open-args-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.panthesia"), b"{}").unwrap();
         std::fs::write(dir.join("a.mid"), b"MThd").unwrap();
         std::fs::write(dir.join("b.txt"), b"x").unwrap();
-        let args = ["exe", "--headless-check", "a.mid", "b.txt", "missing.mid"].map(String::from);
-        assert_eq!(from_args(&args, &dir), vec![Request { path: dir.join("a.mid"), play: false }]);
-        let args = ["exe", "--play", "a.mid"].map(String::from);
-        assert_eq!(from_args(&args, &dir), vec![Request { path: dir.join("a.mid"), play: true }]);
+        let args = ["exe", "--headless-check", "a.panthesia", "a.mid", "b.txt", "missing.panthesia"].map(String::from);
+        assert_eq!(from_args(&args, &dir), vec![Request { path: dir.join("a.panthesia"), play: false }]);
+        let args = ["exe", "--play", "a.panthesia"].map(String::from);
+        assert_eq!(from_args(&args, &dir), vec![Request { path: dir.join("a.panthesia"), play: true }]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

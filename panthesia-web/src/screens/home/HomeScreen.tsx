@@ -211,7 +211,7 @@ export function HomeScreen({
       <section className="home-content" aria-label={searching ? "搜索结果" : "最近打开"}>
         <h2 className="ui-section-title">{searching ? `搜索结果 · ${found.length >= 200 ? "前 200 个" : `${found.length} 个`}` : "最近打开"}</h2>
         {searching && found.length === 0 && <Empty icon={SearchX}>没有找到“{query.trim()}”。</Empty>}
-        {!searching && recent.length === 0 && <Empty icon={Music}>打开一个 MIDI、MusicXML 或 ABC 文件，或从 Keel、资源管理器双击曲目。</Empty>}
+        {!searching && recent.length === 0 && <Empty icon={Music}>打开一个 .panthesia 歌曲清单，或从 Keel、资源管理器双击曲目。</Empty>}
         <ul className="home-grid" data-size={grid}>
           {searching
             ? found.map((item) => (

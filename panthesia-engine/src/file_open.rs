@@ -1,7 +1,9 @@
 //! Open a music file or a `.panthesia` manifest from its own location (current-plan 3.7):
 //! find the manifest, verify and recover its references, load the chosen performance and
-//! check note references when the performance file changed. Without a manifest the file is
-//! played directly; nothing is created on open.
+//! check note references when the performance file changed. Songs open only through their
+//! manifest (2026-11-29 user decision): a music file opens when a manifest lists it (switching
+//! versions), when it is a recording, or when it lies in the program's own data folder
+//! (startup check); any other file asks for its manifest first.
 use crate::manifest_store::{self, Located};
 use crate::{Command, Engine, load_pipeline};
 use panthesia_core::manifest::Manifest;
@@ -14,6 +16,11 @@ const SCORE: &[&str] = &["musicxml", "mxl", "xml", "abc"];
 fn extension(path: &Path) -> String {
     path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase()
 }
+/// A song manifest: the only file the program opens from outside (launch, drop, dialog).
+pub fn openable(path: &Path) -> bool {
+    extension(path) == panthesia_core::manifest::EXTENSION
+}
+/// A music file the program can play once a manifest or recording brings it in.
 pub fn supported(path: &Path) -> bool {
     let ext = extension(path);
     MIDI.contains(&ext.as_str()) || SCORE.contains(&ext.as_str()) || ext == panthesia_core::manifest::EXTENSION
@@ -44,15 +51,30 @@ fn title(manifest: Option<&Manifest>, path: &Path) -> String {
 }
 
 impl Engine {
+    /// A music file opened without its manifest: listed by a located manifest, a recording,
+    /// or inside the program's data folder.
+    fn listed_or_own(&self, path: &Path, located: Option<&Located>) -> bool {
+        let listed = located.is_some_and(|found| {
+            found.path.parent().and_then(|dir| manifest_store::relative_path(dir, path)).is_some_and(|rel| {
+                found.manifest.files.iter().any(|f| f.path.eq_ignore_ascii_case(&rel))
+            })
+        });
+        let inside = |root: PathBuf| std::path::absolute(root).is_ok_and(|root| path.starts_with(root));
+        listed || inside(self.data.clone()) || inside(crate::recording_save::recordings_dir(&self.data, self.silent))
+    }
+
     pub fn open_file(&self, path: PathBuf) -> Result<Value, String> {
         let path = std::path::absolute(&path).map_err(|e| format!("文件位置无法解析：{e}"))?;
         if !path.is_file() {
             return Err(format!("找不到文件：{}", path.display()));
         }
         if !supported(&path) {
-            return Err("只能打开 MIDI、MusicXML 或 .panthesia 文件".into());
+            return Err("只能打开 .panthesia 歌曲清单".into());
         }
         let mut located = manifest_store::locate(&path)?;
+        if !openable(&path) && !self.listed_or_own(&path, located.as_ref()) {
+            return Err("这个文件还没有歌曲清单。请先为它创建 .panthesia 清单，再从清单打开".into());
+        }
         let mut report = manifest_store::Check::default();
         if let Some(found) = located.as_mut() {
             let dir = found.path.parent().ok_or("清单所在目录无法读取")?.to_path_buf();
@@ -139,7 +161,7 @@ mod tests {
     }
 
     #[test]
-    fn opens_without_manifest_and_through_a_moved_manifest_reference() {
+    fn opens_through_a_manifest_and_a_moved_manifest_reference() {
         let root = temp();
         let data = root.join("data");
         let songs = root.join("songs");
@@ -150,10 +172,14 @@ mod tests {
         let engine = Engine::start(data.clone(), lock, PathBuf::new(), true).unwrap();
         engine.wait_until_ready(std::time::Duration::from_secs(30)).unwrap();
 
-        engine.open_file(midi.clone()).unwrap();
+        // A song outside the data folder opens only through its manifest.
+        let sibling = songs.join("sub").join("five.panthesia");
+        assert!(engine.open_file(midi.clone()).unwrap_err().contains("清单"));
+        let (hash, bytes) = manifest_store::hash_file(&midi).unwrap();
+        manifest_store::write(&Located { path: sibling.clone(), manifest: Manifest::for_performance("five.mid", &hash, bytes, None), read_only: false }).unwrap();
+        engine.open_file(sibling.clone()).unwrap();
         // The first open drafts the song's analysis into a same-name manifest (song_prepare,
         // 2026-11-22 user decision); every layer it wrote waits for review.
-        let sibling = songs.join("sub").join("five.panthesia");
         let drafted = manifest_store::read(&sibling).unwrap().manifest;
         assert!(!drafted.layers.is_empty());
         for layer in drafted.layers.values() {

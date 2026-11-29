@@ -846,3 +846,10 @@
 - `.panthesia` 文件关联（HKCU，`Panthesia.Song` → `"<App Paths 中的 Panthesia.exe>" --play "%1"`）由用户同意后手动登记；便携包本身不登记关联（安装包仍登记）。
 - 验证：`cargo check --workspace --all-targets`、`cargo test -p panthesia-engine song_index`、`npm run build` 通过；`package-practice.ps1` 重新打包。
 
+
+## 2026-11-29 只从歌曲清单打开
+
+- 用户决定：Panthesia 只从 `.panthesia` 清单打开歌曲。启动参数、拖入、打开对话框只接受 `.panthesia`；安装包文件关联只登记 `.panthesia`。
+- `Engine::open_file` 仍接受三类音乐文件：已定位清单登记的文件（切换版本）、录音目录内的录音、程序数据目录内的文件（启动检查）。其他 MIDI/乐谱提示先创建清单。
+- 开始页搜索只列清单。`recording_save::recordings_dir(data, silent)` 抽成独立函数，供 Player 与打开检查共用。
+- 批量建清单：`Panthesia.exe new --spec <规格.json>`（`song_init.rs`）。新清单把主版本写在同一文件夹；已有清单只补缺失的标题、艺人、metadata 键、未登记的版本与封面，不覆盖。

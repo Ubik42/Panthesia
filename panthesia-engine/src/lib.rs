@@ -61,11 +61,12 @@ mod data_locks;
 mod music_file;
 pub mod probe;
 pub mod locate;
+pub mod song_init;
 pub mod song_summary;
 mod song_generate;
 pub mod song_index;
 mod song_prepare;
-pub use file_open::supported as openable_file;
+pub use file_open::{openable as openable_file, supported as playable_file};
 #[cfg(test)]
 mod test_fixtures;
 mod song_switch;

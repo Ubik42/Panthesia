@@ -38,33 +38,6 @@
     "fileAssociations": [
       {
         "ext": [
-          "mid",
-          "midi",
-          "kar"
-        ],
-        "name": "MIDI",
-        "description": "MIDI 演奏文件",
-        "role": "Viewer"
-      },
-      {
-        "ext": [
-          "musicxml",
-          "mxl"
-        ],
-        "name": "MusicXML",
-        "description": "MusicXML 乐谱",
-        "role": "Viewer"
-      },
-      {
-        "ext": [
-          "abc"
-        ],
-        "name": "ABC",
-        "description": "ABC 记谱",
-        "role": "Viewer"
-      },
-      {
-        "ext": [
           "panthesia"
         ],
         "name": "Panthesia",

@@ -140,6 +140,11 @@ impl Player {
     }
 }
 
+/// Add a file to a manifest with the song-files rules (also used by `panthesia new`).
+pub(crate) fn add_file(m: &mut Manifest, dir: &Path, path: &Path, role: &str, stem: Option<String>, label: Option<String>) -> Result<(), String> {
+    add(m, dir, path, role, stem, label)
+}
+
 fn add(m: &mut Manifest, dir: &Path, path: &Path, role: &str, stem: Option<String>, label: Option<String>) -> Result<(), String> {
     if !ROLES.contains(&role) {
         return Err(format!("不支持的文件角色：{role}"));
@@ -152,7 +157,7 @@ fn add(m: &mut Manifest, dir: &Path, path: &Path, role: &str, stem: Option<Strin
     if !path.is_file() {
         return Err(format!("找不到文件：{}", path.display()));
     }
-    if role == "performance" && !crate::openable_file(&path) {
+    if role == "performance" && !crate::playable_file(&path) {
         return Err("版本须为 MIDI 文件".into());
     }
     if let Some(known) = manifest_store::relative_path(dir, &path) {

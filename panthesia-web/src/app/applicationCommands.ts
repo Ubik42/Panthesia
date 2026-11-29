@@ -90,7 +90,7 @@ const definitions = [
   {
     id: "import",
     label: "打开乐曲",
-    description: "从原位置打开 MIDI、MusicXML 或歌曲清单",
+    description: "从原位置打开 .panthesia 歌曲清单",
     group: "曲目与乐谱",
     icon: FolderOpen,
     keywords: "打开文件 导入 import midi xml pdf 图片 扫描 识谱 daoru quzi",

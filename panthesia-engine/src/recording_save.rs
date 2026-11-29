@@ -241,16 +241,21 @@ impl Player {
     }
 }
 
+/// Where takes are saved (see `Player::recordings_dir`).
+pub(crate) fn recordings_dir(data: &std::path::Path, silent: bool) -> PathBuf {
+    let isolated = silent || std::env::var_os("PANTHESIA_DATA_ROOT").is_some();
+    match dirs::document_dir().filter(|_| !isolated) {
+        Some(documents) => documents.join("Panthesia 录音"),
+        None => data.join("recordings"),
+    }
+}
+
 impl Player {
     /// Where takes are saved: the user's Documents, `Panthesia 录音`, so recordings are files
     /// they can find, open again and pass on. A silent engine or one with an isolated data root
     /// (tests, development) keeps them in its data folder instead.
     pub(crate) fn recordings_dir(&self) -> PathBuf {
-        let isolated = self.silent || std::env::var_os("PANTHESIA_DATA_ROOT").is_some();
-        match dirs::document_dir().filter(|_| !isolated) {
-            Some(documents) => documents.join("Panthesia 录音"),
-            None => self.data.join("recordings"),
-        }
+        recordings_dir(&self.data, self.silent)
     }
     /// `演奏 2026-11-22 15.30.mid`, numbered when that minute already has a take.
     pub(crate) fn new_recording_path(&self) -> PathBuf {

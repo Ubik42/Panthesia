@@ -1,18 +1,16 @@
 //! Song folder index: the user's music folder (e.g. `D:\Music\MIDI`) is scanned when the program
-//! starts, and all songs (manifests, plus music files no manifest covers) can be searched from the
-//! start page. The music folder is only read. Browsing the library belongs to Keel (its 音乐库
+//! starts, and its song manifests can be searched from the start page (songs open only through
+//! their manifest). The music folder is only read. Browsing the library belongs to Keel (its 音乐库
 //! opens a song with `Panthesia.exe --play`); the former `索引库` shortcut folder is no longer
 //! written, and the scan still skips it if an old one is left.
 use crate::manifest_store;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 const CONFIG: &str = "song-index.json";
 pub const INDEX_FOLDER: &str = "索引库";
-const MUSIC: &[&str] = &["mid", "midi", "kar", "musicxml", "mxl", "abc"];
 /// Folders that hold tool intermediates rather than songs.
 /// Folders that hold tool work, not songs: a transcription project (`转录`, with its runs,
 /// exports and stems), build and cache folders.
@@ -85,7 +83,6 @@ fn extension(path: &Path) -> String {
 pub fn scan(root: &Path) -> Vec<Entry> {
     let index_dir = root.join(INDEX_FOLDER);
     let mut manifests = Vec::new();
-    let mut music = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     let mut seen = 0usize;
     while let Some(dir) = stack.pop() {
@@ -110,8 +107,6 @@ pub fn scan(root: &Path) -> Vec<Entry> {
             let ext = extension(&path);
             if ext == panthesia_core::manifest::EXTENSION {
                 manifests.push(path);
-            } else if MUSIC.contains(&ext.as_str()) {
-                music.push(path);
             }
         }
     }
@@ -121,21 +116,11 @@ pub fn scan(root: &Path) -> Vec<Entry> {
             .map(|d| d.to_string_lossy().replace('\\', "/"))
             .unwrap_or_default()
     };
-    let mut covered: HashSet<PathBuf> = HashSet::new();
-    // A song folder (one with a manifest) holds that song's files: its other MIDI versions and
-    // any folders inside belong to the song, not to the list of songs.
-    let song_dirs: HashSet<PathBuf> = manifests.iter().filter_map(|p| p.parent().map(Path::to_path_buf)).filter(|d| d != root).collect();
-    let in_song = |path: &Path| path.ancestors().skip(1).take_while(|d| *d != root).any(|d| song_dirs.contains(d));
     let mut entries = Vec::new();
     for path in manifests {
         let Ok(found) = manifest_store::read(&path) else { continue };
         let m = &found.manifest;
         let dir = path.parent().unwrap_or(root);
-        for f in &m.files {
-            if f.role == "performance" || f.role == "score" {
-                covered.insert(manifest_store::resolve(dir, &f.path));
-            }
-        }
         let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         // A folder manifest is named after its folder.
         let fallback = if stem.eq_ignore_ascii_case("song") { dir.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or(stem) } else { stem };
@@ -156,21 +141,6 @@ pub fn scan(root: &Path) -> Vec<Entry> {
         }
         let mut e = entry(path.clone(), title, m.artist.clone(), "manifest", relative(&path));
         e.materials = materials;
-        entries.push(e);
-    }
-    for path in music {
-        if covered.contains(&path) || in_song(&path) {
-            continue;
-        }
-        let title = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-        let kind = match extension(&path).as_str() {
-            "abc" => "abc",
-            "musicxml" | "mxl" => "musicxml",
-            _ => "midi",
-        };
-        let folder = relative(&path);
-        let mut e = entry(path, title, None, kind, folder);
-        e.materials = vec![if kind == "midi" { "midi" } else { "score" }];
         entries.push(e);
     }
     entries.sort_by(|a, b| (a.kind != "manifest", &a.title).cmp(&(b.kind != "manifest", &b.title)));
