@@ -1,5 +1,6 @@
 import type { DisplayPreferences } from "./displayPreferences";
 import { StageBackgroundSettings } from "./StageBackgroundSettings";
+import { EffectPicker } from "./EffectPicker";
 
 type Change = (patch: Partial<DisplayPreferences>) => void;
 
@@ -37,37 +38,18 @@ export function PianoEffectsSettings({ value, change }: { value: DisplayPreferen
       <StageBackgroundSettings heading="舞台背景" value={value} change={change} />
 
       <section aria-labelledby="appearance-keys">
-        <h3 id="appearance-keys">琴键与光效</h3>
+        <h3 id="appearance-keys">特效</h3>
         <label>
-          <input type="checkbox" aria-label="钢琴光效" checked={value.effectsEnabled} onChange={(e) => change({ effectsEnabled: e.target.checked })} />
-          落键光效
+          <input type="checkbox" aria-label="落键特效" checked={value.effectsEnabled} onChange={(e) => change({ effectsEnabled: e.target.checked })} />
+          落键特效
         </label>
-        <div className="ui-row">
-          <span>光效风格</span>
-          <span className="ui-segmented" role="group" aria-label="光效风格">
-            <button type="button" aria-pressed={value.effectsPreset === "practice"} onClick={() => change({ effectsPreset: "practice", effectsEnabled: true })}>
-              练习
-            </button>
-            <button type="button" aria-pressed={value.effectsPreset === "performance"} onClick={() => change({ effectsPreset: "performance", effectsEnabled: true })}>
-              演出
-            </button>
-          </span>
-        </div>
+        <EffectPicker value={value} change={change} />
+        <Percent label="亮度" value={value.effectsIntensity} change={(effectsIntensity) => change({ effectsIntensity })} />
+        <Percent label="粒子数量" value={value.effectsDensity} change={(effectsDensity) => change({ effectsDensity })} />
+        <Percent label="辉光" value={value.effectsGlow} change={(effectsGlow) => change({ effectsGlow })} />
         <label>
-          <span>光效配色</span>
-          <select aria-label="光效配色" value={value.effectsPalette} onChange={(e) => change({ effectsPalette: e.target.value as DisplayPreferences["effectsPalette"] })}>
-            <option value="aurora">极光 · 青绿与靛蓝</option>
-            <option value="ember">余晖 · 琥珀与珊瑚</option>
-            <option value="violet">星云 · 紫藤与冰蓝</option>
-          </select>
-        </label>
-        <label>
-          <span>落键特效</span>
-          <select aria-label="落键特效" value={value.effectStyle} onChange={(e) => change({ effectStyle: e.target.value as DisplayPreferences["effectStyle"] })}>
-            <option value="bloom">辉光 · 光柱与星屑</option>
-            <option value="ripple">涟漪 · 多重扩散光环</option>
-            <option value="comet">流星 · 光点与拖尾</option>
-          </select>
+          <input type="checkbox" checked={value.effectsWave} onChange={(e) => change({ effectsWave: e.target.checked })} />
+          琴键上沿的光波，随发声的音起伏
         </label>
         <label>
           <span>琴键材质</span>
@@ -77,16 +59,16 @@ export function PianoEffectsSettings({ value, change }: { value: DisplayPreferen
             <option value="glass">冰晶玻璃</option>
           </select>
         </label>
-        <Percent label="光效强度" value={value.effectsIntensity} change={(effectsIntensity) => change({ effectsIntensity })} />
         <label>
           <input type="checkbox" checked={value.reduceMotion} onChange={(e) => change({ reduceMotion: e.target.checked })} />
           减少动画，只保留短暂击键高亮
         </label>
-        <p className="parameter-help">练习光效给出清楚的落点；演出光效增加光束、光环与粒子拖尾，随力度变化。同时遵循系统的“减少动画”。</p>
+        <p className="parameter-help">特效随力度变化，踩下踏板时停留更久；配色同时决定左右手音符的颜色。同时遵循系统的“减少动画”。</p>
       </section>
 
       <section aria-labelledby="appearance-hands">
         <h3 id="appearance-hands">虚拟双手</h3>
+        <p className="parameter-help">实验功能，默认关闭。</p>
         <label>
           <input type="checkbox" aria-label="虚拟双手演示" checked={value.virtualHands} onChange={(e) => change({ virtualHands: e.target.checked })} />
           演示当前歌曲的左右手与指法

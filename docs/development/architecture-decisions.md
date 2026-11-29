@@ -93,6 +93,6 @@ ScoreView 读取请求携带演奏身份与谱面修订；MIDI 简化谱及量�
 
 SourceDocument 从原文件建立一次书面索引，MusicXML timewise 只在显示副本中转为 partwise；重复或匿名 ID 生成稳定显示 ID。完整源 ScoreEventId 及 occurrence 对齐决定演奏时间；SourceView 缓存全曲音符关联和演奏路线，范围的多个不连续时间段负责反复与跳转跟随。资产预算与显示预算分开：原谱 64 MiB，窗口 4 MB 且最多 32 小节；路线规划默认 100,000 次小节经过上限，拒绝未可靠展开的演奏顺序。
 
-## A16 MIDIVisualizer 实时视觉层
+## A16 实时视觉层（2026-11-30 改为特效管线）
 
-采用 WebView 内的独立 WebGL2 实例图层；后端只投影输入力度与击键身份，播放时钟与音频所有权保持在 Rust。与 Canvas2D 瀑布共享帧调度和几何，暂态效果使用有界批次；显卡异常时切回同一状态的 Canvas2D。详见 [stage-rendering.md](stage-rendering.md)。
+采用 WebView 内的独立 WebGL2 图层（实例化精灵、拖尾反馈缓冲与辉光后处理，见 [effects-plan.md](effects-plan.md)）；后端只投影输入力度与击键身份，播放时钟与音频所有权保持在 Rust。与 Canvas2D 瀑布共享帧调度和几何，暂态效果使用有界批次；显卡异常时切回同一状态的 Canvas2D。详见 [stage-rendering.md](stage-rendering.md)。

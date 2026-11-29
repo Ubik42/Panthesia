@@ -1,5 +1,6 @@
-import { AudioLines, AudioWaveform, Blend, ChevronLeft, ChevronRight, Clock4, FileMusic, Hand, Hash, Hourglass, KeyboardMusic, Lightbulb, MicVocal, Milestone, Music2, Palette, PencilLine, Piano, Repeat, Tags, Box, Rows2, ScrollText, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { AudioLines, AudioWaveform, Blend, ChevronLeft, ChevronRight, Clock4, FileMusic, Hash, Hourglass, KeyboardMusic, Lightbulb, MicVocal, Milestone, Music2, PencilLine, Piano, Repeat, Tags, Rows2, ScrollText, SlidersHorizontal, Sparkles, type LucideIcon } from "lucide-react";
 import { StageBackgroundSettings } from "../settings/StageBackgroundSettings";
+import { EffectPicker } from "../settings/EffectPicker";
 import { useOpenSongCover } from "../library/songCover";
 import { PartsList, type PartsListProps } from "../parts/PartsList";
 import { useState, type ComponentType, type Dispatch, type SetStateAction, type RefObject } from "react";
@@ -116,11 +117,6 @@ export function PerformanceTools({
       </div>
 
       <div className="stage-tools-group stage-toggles" aria-label="显示开关">
-        <Toggle icon={Hand} label="虚拟双手" on={display.virtualHands} change={(virtualHands) => {
-          set({ virtualHands });
-          if (virtualHands && view !== "keyboard" && view !== "combined") setView("keyboard");
-        }} />
-        <Toggle icon={Box} label="立体视角（从前上方看双手与琴键）" on={display.handCamera === "front"} disabled={!display.virtualHands} change={(on) => set({ handCamera: on ? "front" : "top" })} />
         <Toggle icon={Hash} label="在瀑布上编辑指法" on={editFingers} disabled={!song} change={(on) => {
           setEditFingers(on);
           clearSelection();
@@ -176,8 +172,26 @@ export function PerformanceTools({
         <PracticeLegend song={song} display={display} />
       </ToolbarMore>
 
-      <ToolbarMore panel width={440} icon={<Palette size={22} />} label="背景" disabled={!startupReady}>
+      <ToolbarMore panel width={460} icon={<Sparkles size={21} />} label="特效与背景" disabled={!startupReady}>
+        <section aria-label="特效">
+          <h3>特效</h3>
+          <EffectPicker value={display} change={set} compact />
+        </section>
         <StageBackgroundSettings value={display} change={set} cover={cover} />
+        <section aria-label="虚拟双手">
+          <h3>虚拟双手（实验）</h3>
+          <label>
+            <input type="checkbox" checked={display.virtualHands} onChange={(e) => {
+              set({ virtualHands: e.target.checked });
+              if (e.target.checked && view !== "keyboard" && view !== "combined") setView("keyboard");
+            }} />
+            演示左右手与指法
+          </label>
+          <label>
+            <input type="checkbox" checked={display.handCamera === "front"} disabled={!display.virtualHands} onChange={(e) => set({ handCamera: e.target.checked ? "front" : "top" })} />
+            立体视角（从前上方看双手与琴键）
+          </label>
+        </section>
       </ToolbarMore>
 
       <ToolbarMore panel width={420} className="narrow-only" icon={<Piano size={21} />} label="键盘范围与前方预览" disabled={!startupReady || (view !== "keyboard" && view !== "combined")}>

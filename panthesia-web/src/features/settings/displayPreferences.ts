@@ -7,6 +7,7 @@ import {
   type Shortcuts,
 } from "../../lib/shortcuts";
 import { pitchName, keyPitchName } from "../../engine/musicFormatting";
+import { isEffectId, isNoteStyle, paletteIds, type EffectId, type NoteStyle, type PaletteId } from "../practice/effects/effectCatalog";
 export type LabelMode = "none" | "octaves" | "finger" | "mapping" | "english" | "degree" | "fixed" | "movable" | "simple" | "legacy";
 export const labelModes: LabelMode[] = ["none", "octaves", "finger", "mapping", "english", "degree", "fixed", "movable", "simple", "legacy"];
 export type DisplayPreferences = {
@@ -28,7 +29,10 @@ export type DisplayPreferences = {
   /** Background colour of the waterfall (hex). */
   stageColor: string;
   pianoMaterial: "ivory" | "porcelain" | "glass";
-  effectStyle: "bloom" | "ripple" | "comet";
+  /** The effect a key strike makes (see features/practice/effects/effectCatalog.ts). */
+  effectStyle: EffectId;
+  /** Look of the falling notes. */
+  noteStyle: NoteStyle;
   barOpacity: number;
   beatOpacity: number;
   subdivisionOpacity: number;
@@ -37,10 +41,19 @@ export type DisplayPreferences = {
   virtualHandOpacity: number;
   /** How the virtual hands are seen: from above over the keys, or from the front with a 3D keyboard. */
   handCamera: "top" | "front";
+  /** 2: hand settings saved after the hands were turned off by default. */
+  handsVersion: number;
   effectsEnabled: boolean;
-  effectsPreset: "practice" | "performance";
-  effectsPalette: "aurora" | "ember" | "violet";
+  effectsPalette: PaletteId;
   effectsIntensity: number;
+  /** 0–100: how many particles the effects emit. */
+  effectsDensity: number;
+  /** 0–100: glow around the bright parts. */
+  effectsGlow: number;
+  /** A glowing wave along the top of the keys that swells under the notes. */
+  effectsWave: boolean;
+  /** 2: effect settings saved after the effect catalogue of 2026-11-30. */
+  effectsVersion: number;
   reduceMotion: boolean;
   shortcuts: Shortcuts;
   uiScale: number;
@@ -121,13 +134,16 @@ export const displayDefaults: DisplayPreferences = {
   practiceLayoutVersion: 3,
   practiceFocus: false,
   practiceView: "combined", practiceSplitAxis: "auto", practiceSplitRatio: 55, scorePaper: "transparent", homeGrid: "normal", theme: "light", stageColor: "#ffffff", backgroundImage: "preset:night", backgroundImageOpacity: 100,
-  pianoMaterial: "ivory", effectStyle: "bloom",
+  pianoMaterial: "ivory", effectStyle: "sparks", noteStyle: "classic",
   barOpacity: 45, beatOpacity: 18, subdivisionOpacity: 12, gridSubdivision: 8,
-  virtualHands: false, virtualHandOpacity: 100, handCamera: "top",
+  virtualHands: false, virtualHandOpacity: 100, handCamera: "top", handsVersion: 2,
   effectsEnabled: true,
-  effectsPreset: "practice",
   effectsPalette: "aurora",
   effectsIntensity: 70,
+  effectsDensity: 60,
+  effectsGlow: 60,
+  effectsWave: false,
+  effectsVersion: 2,
   reduceMotion: false,
   shortcuts: { ...shortcutDefaults },
   uiScale: 100,
@@ -194,17 +210,26 @@ export function normalizeDisplayPreferences(
     keyLabelsOwnOnly: raw.keyLabelsOwnOnly === true,
     noteLabelsOwnOnly: raw.noteLabelsOwnOnly === true,
     pianoMaterial: raw.pianoMaterial === "porcelain" || raw.pianoMaterial === "glass" ? raw.pianoMaterial : "ivory",
-    effectStyle: raw.effectStyle === "ripple" || raw.effectStyle === "comet" ? raw.effectStyle : "bloom",
+    // Before the effect catalogue (2026-11-30) the choice was a practice / performance preset with
+    // three strike styles; those settings start on the new default.
+    effectStyle: raw.effectsVersion === 2 && isEffectId(raw.effectStyle) ? raw.effectStyle : "sparks",
+    noteStyle: isNoteStyle(raw.noteStyle) ? raw.noteStyle : "classic",
+    effectsDensity: size(raw.effectsDensity, 0, 100, 60),
+    effectsGlow: size(raw.effectsGlow, 0, 100, 60),
+    effectsWave: raw.effectsWave === true,
+    effectsVersion: 2,
     barOpacity: size(raw.barOpacity, 0, 100, 45),
     beatOpacity: size(raw.beatOpacity, 0, 100, 18),
     subdivisionOpacity: size(raw.subdivisionOpacity, 0, 100, 12),
     gridSubdivision: raw.gridSubdivision === 4 || raw.gridSubdivision === 16 || raw.gridSubdivision === 32 ? raw.gridSubdivision : 8,
-    virtualHands: raw.virtualHands === true,
+    // 2026-11-30: the hand animation is no longer a headline feature. Settings saved before
+    // this version start with it off (and the top view); turning it on again is kept.
+    virtualHands: raw.handsVersion === 2 && raw.virtualHands === true,
     virtualHandOpacity: size(raw.virtualHandOpacity,20,100,100),
-    handCamera: raw.handCamera === "front" ? "front" : "top",
+    handCamera: raw.handsVersion === 2 && raw.handCamera === "front" ? "front" : "top",
+    handsVersion: 2,
     effectsEnabled: typeof raw.effectsEnabled === "boolean" ? raw.effectsEnabled : true,
-    effectsPreset: raw.effectsPreset === "performance" ? "performance" : "practice",
-    effectsPalette: raw.effectsPalette === "ember" || raw.effectsPalette === "violet" ? raw.effectsPalette : "aurora",
+    effectsPalette: paletteIds.includes(raw.effectsPalette as PaletteId) ? raw.effectsPalette! : "aurora",
     effectsIntensity: size(raw.effectsIntensity, 0, 100, 70),
     loopPreview: typeof raw.loopPreview === "boolean" ? raw.loopPreview : true,
     chordLabels: raw.chordLabels === "degree" || raw.chordLabels === "name" || raw.chordLabels === "both" ? raw.chordLabels : "off",

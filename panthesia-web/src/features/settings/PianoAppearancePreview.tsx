@@ -1,88 +1,149 @@
-import { applyStageInk, stageInk } from "../practice/stageTheme";
+import { applyStageInk, backdropFor, luminance, stageAtmospheres } from "../practice/stageTheme";
 import { productLabel } from "./displayPreferences";
 import { useEffect, useRef, useState } from "react";
-import { Play } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import type { DisplayPreferences } from "./displayPreferences";
 import { PianoKeyboard } from "../practice/pianoKeyboard";
 import { PianoEffects, effectPalettes } from "../practice/pianoEffects";
+import { createWaterfallLayer } from "../practice/waterfallLayer";
+import { presetUrl, useImageTone } from "../../stage/backgroundPresets";
+import { useStageBackground } from "../../stage/stageBackground";
 import "./pianoAppearance.css";
 
-const whites = [60, 62, 64, 65, 67, 69, 71, 72];
-const blacks = [61, 63, 66, 68, 70];
-const sequence = [60, 64, 67, 72, 67, 64, 60];
-const whiteIndex = (pitch: number) => whites.filter(p => p < pitch).length;
+const LOW = 48, HIGH = 84;
+const isBlack = (p: number) => [1, 3, 6, 8, 10].includes(p % 12);
+const whites: number[] = [], blacks: number[] = [];
+for (let p = LOW; p <= HIGH; p++) (isBlack(p) ? blacks : whites).push(p);
 const geometry = (pitch: number, width: number) => {
-  const white = whites.indexOf(pitch), unit = width / whites.length;
-  return white >= 0 ? { x: white * unit, w: unit } : { x: whiteIndex(pitch) * unit - unit * .3, w: unit * .6 };
+  const unit = width / whites.length, below = whites.filter((p) => p < pitch).length;
+  return isBlack(pitch) ? { x: below * unit - unit * 0.3, w: unit * 0.6 } : { x: below * unit, w: unit };
 };
 
-/** Preview uses the same materials and strike renderer as the practice keyboard. */
+/** A short phrase: left-hand bass and right-hand arpeggios, runs and a closing chord (seconds). */
+type DemoNote = { at: number; pitch: number; length: number; hand: "left" | "right"; velocity: number };
+const phrase: DemoNote[] = [];
+const add = (at: number, pitch: number, length: number, hand: "left" | "right", velocity = 96) => phrase.push({ at, pitch, length, hand, velocity });
+[[48, 60, 64, 67, 72], [45, 57, 60, 64, 69], [41, 53, 57, 60, 65], [43, 55, 59, 62, 67]].forEach((chord, bar) => {
+  const t = bar * 1.2;
+  add(t, Math.max(LOW, chord[0]), 1.1, "left", 104);
+  chord.slice(1).forEach((p, i) => add(t + 0.15 * i, p + 12, 0.28, "right", 78 + i * 9));
+  add(t + 0.75, chord[4] + 7 > HIGH ? chord[4] : chord[4] + 7, 0.4, "right", 118);
+});
+[72, 74, 76, 77, 79, 81, 83, 84].forEach((p, i) => add(4.8 + i * 0.09, p, 0.12, "right", 88 + i * 4));
+add(5.7, 48, 1.4, "left", 120);
+for (const p of [60, 64, 67, 72, 76]) add(5.7, p, 1.4, "right", 112);
+const LOOP = 7.6, LEAD = 1.6;
+
+/** The stage in miniature: the same waterfall layer, keyboard and effects as the practice stage, playing a loop. */
 export function PianoAppearancePreview({ value }: { value: DisplayPreferences }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const effectsCanvas=useRef<HTMLCanvasElement>(null);
-  const [demo, setDemo] = useState(0);
-  const [running, setRunning] = useState(false);
+  const waterfallCanvas = useRef<HTMLCanvasElement>(null);
+  const effectsCanvas = useRef<HTMLCanvasElement>(null);
+  const [playing, setPlaying] = useState(true);
+  const ownBackground = useStageBackground();
+  const picture =
+    value.backgroundImage === "custom" ? ownBackground : value.backgroundImage.startsWith("preset:") ? presetUrl(value.backgroundImage.slice(7)) : null;
+  const imageTone = useImageTone(picture);
+  const tone = picture ? (imageTone ?? value.stageColor) : value.stageColor;
   useEffect(() => {
     const el = canvas.current;
-    if (!el) return;
-    const ctx = el.getContext("2d");
-    if (!ctx) return;
+    const ctx = el?.getContext("2d");
+    if (!el || !ctx) return;
     const palette = effectPalettes[value.effectsPalette];
     const keyboard = new PianoKeyboard(value, whites, blacks, geometry, palette.right);
-    const effects = new PianoEffects(effectsCanvas.current!);
+    let frame = 0, stopped = false, visible = true;
+    const wake = () => schedule();
+    const effects = new PianoEffects(effectsCanvas.current!, wake);
+    const layer = createWaterfallLayer(waterfallCanvas.current!, ctx, wake);
     const reduced = value.reduceMotion || matchMedia("(prefers-reduced-motion: reduce)").matches;
     const start = performance.now();
-    let frame = 0, stopped = false;
-    setRunning(demo > 0);
     const paint = (now: number) => {
+      frame = 0;
       const width = el.clientWidth, height = el.clientHeight, ratio = Math.min(2, devicePixelRatio || 1);
       if (!width || !height) return;
       if (el.width !== Math.ceil(width * ratio) || el.height !== Math.ceil(height * ratio)) {
-        el.width = Math.ceil(width * ratio); el.height = Math.ceil(height * ratio);
+        el.width = Math.ceil(width * ratio);
+        el.height = Math.ceil(height * ratio);
       }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      // The chosen stage background, with grid ink that reads on it (as on the stage).
-      const background = value.stageColor;
-      applyStageInk(background);
-      ctx.fillStyle = background; ctx.fillRect(0, 0, width, height);
-      const baseline = height - 78;
-      for (let index = 0; index < value.gridSubdivision; index++) {
-        const beat = index % (value.gridSubdivision / 4) === 0;
-        ctx.globalAlpha = (index === 0 ? value.barOpacity : beat ? value.beatOpacity : value.subdivisionOpacity) / 100;
-        ctx.strokeStyle = stageInk.grid; ctx.lineWidth = index === 0 ? 1.5 : .7;
-        ctx.setLineDash(beat ? [] : [3, 5]);
-        const y = index * (baseline - 10) / value.gridSubdivision;
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
-      }
-      ctx.setLineDash([]); ctx.globalAlpha = 1;
-      const elapsed = now - start, step = Math.floor(elapsed / 420);
-      const pitch = demo > 0 && step < sequence.length && elapsed % 420 < 260 ? sequence[step] : null;
-      const pressed = pitch === null ? [] : [pitch];
-      const colors = new Map(pressed.map(p => [p, p < 64 ? palette.left : palette.right]));
-      for (const [index, p] of [60, 64, 67].entries()) {
-        const key = geometry(p, width), y = baseline - 35 - index * 28;
-        ctx.fillStyle = p < 64 ? palette.left : palette.right;
-        ctx.globalAlpha = .85;
-        ctx.beginPath(); ctx.roundRect(key.x + 3, y - 30, key.w - 6, 40, 4); ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-      effects.update({ now, position: elapsed / 1000, status: "playing", source: "preview", strikes: value.effectsEnabled ? pressed.map(p => ({ pitch: p, color: colors.get(p)! })) : [], performance: value.effectsPreset === "performance", strength: value.effectsIntensity / 100, reduced });
-      if (value.effectsEnabled) effects.paint(ctx, now, baseline, width, p => geometry(p, width), value.effectsPreset === "performance", value.effectsIntensity / 100, reduced, value.effectStyle, ratio);
-      keyboard.paint(ctx, { width, height, dpr: ratio, keyboardHeight: 78, pressed, required: [], played: new Set(), colors, labels:new Map([...whites,...blacks].map(p=>[p,productLabel(p,"key",value,{own:true})])) });
-      if (demo && elapsed < 4400 && !stopped && !document.hidden) frame = requestAnimationFrame(paint);
-      else setRunning(false);
+      ctx.clearRect(0, 0, width, height);
+      applyStageInk(tone);
+      const keyboardHeight = Math.min(78, height * 0.32), baseline = height - keyboardHeight;
+      layer.begin(width, height, baseline, ratio, {
+        ...backdropFor(tone),
+        atmosphere: luminance(tone) > 0.4 || picture ? "#00000000" : stageAtmospheres[value.effectsPalette],
+        opacity: picture ? 0 : value.backgroundOpacity / 100,
+      });
+      const time = playing ? (((now - start) / 1000) % (LOOP + LEAD)) - LEAD : 0;
+      const pps = baseline / 1.6;
+      const pressed: { pitch: number; color: string; velocity: number; identity: string }[] = [];
+      const colors = new Map<number, string>();
+      const strength = value.effectsIntensity / 100;
+      const glow = value.effectsEnabled && !reduced && value.noteStyle !== "flat" ? (value.noteStyle === "neon" ? 9 : 5) * strength * (0.4 + value.effectsGlow / 100) : 0;
+      phrase.forEach((n, i) => {
+        const color = n.hand === "left" ? palette.left : palette.right;
+        const bottom = baseline - (n.at - time) * pps, top = baseline - (n.at + n.length - time) * pps;
+        if (bottom < 0 || top > baseline) return;
+        if (time >= n.at && time < n.at + n.length) {
+          pressed.push({ pitch: n.pitch, color, velocity: n.velocity, identity: `${i}:${Math.floor((now - start) / 1000 / (LOOP + LEAD))}` });
+          colors.set(n.pitch, color);
+        }
+        const key = geometry(n.pitch, width), clipped = Math.min(bottom, baseline);
+        layer.note(key.x + 2, top, Math.max(2, key.w - 4), Math.max(6, clipped - top), color, 0.88, glow, value.noteStyle);
+      });
+      layer.end();
+      ctx.fillStyle = palette.right;
+      ctx.fillRect(0, baseline - 2, width, 2);
+      if (value.effectsEnabled) {
+        effects.update({
+          now, position: time, status: "playing", source: `preview:${width}:${height}`, strikes: pressed, effect: value.effectStyle,
+          strength, density: value.effectsDensity / 100, reduced, baseline, geometry: (p) => geometry(p, width),
+        });
+        effects.paint(ctx, now, width, ratio, { strength, glow: (value.effectsGlow / 100) * 1.6, reduced, wave: value.effectsWave, waveColor: palette.glow });
+      } else effects.clear();
+      keyboard.paint(ctx, {
+        width, height, dpr: ratio, keyboardHeight, pressed: pressed.map((p) => p.pitch), required: [], played: new Set(), colors,
+        labels: new Map([...whites, ...blacks].map((p) => [p, productLabel(p, "key", value, { own: true })])),
+      });
+      if ((playing || effects.active) && visible && !stopped && !document.hidden) schedule();
     };
-    const observer = new ResizeObserver(() => { cancelAnimationFrame(frame); paint(performance.now()); });
-    observer.observe(el);
-    const hide = () => { if (document.hidden) { stopped = true; cancelAnimationFrame(frame); setRunning(false); } };
-    document.addEventListener("visibilitychange", hide);
-    paint(start);
-    return () => { stopped = true; cancelAnimationFrame(frame); effects.dispose(); observer.disconnect(); document.removeEventListener("visibilitychange", hide); };
-  }, [value, demo]);
-  return <figure className="piano-appearance-preview">
-    <figcaption>
-      <button type="button" onClick={() => setDemo(n => n + 1)}><Play size={13} />{running ? "重新演示" : "演示落键"}</button>
-    </figcaption>
-    <div className="piano-preview-surface"><canvas ref={canvas} aria-label="钢琴外观与落键光效预览" role="img" /><canvas ref={effectsCanvas} className="piano-gpu-effects" aria-hidden="true" /></div>
-  </figure>;
+    const schedule = () => {
+      if (!frame && !stopped) frame = requestAnimationFrame(paint);
+    };
+    const resize = new ResizeObserver(() => schedule());
+    resize.observe(el);
+    const seen = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      if (visible) schedule();
+    });
+    seen.observe(el);
+    const shown = () => !document.hidden && schedule();
+    document.addEventListener("visibilitychange", shown);
+    schedule();
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(frame);
+      effects.dispose();
+      layer.dispose();
+      resize.disconnect();
+      seen.disconnect();
+      document.removeEventListener("visibilitychange", shown);
+    };
+  }, [value, playing, tone, picture]);
+  return (
+    <figure className="piano-appearance-preview">
+      <figcaption>
+        <button type="button" onClick={() => setPlaying((p) => !p)} aria-pressed={playing}>
+          {playing ? <Pause size={13} /> : <Play size={13} />}
+          {playing ? "暂停演示" : "播放演示"}
+        </button>
+      </figcaption>
+      <div className="piano-preview-surface">
+        {picture && <div className="piano-preview-picture" style={{ backgroundImage: `url("${picture}")`, opacity: value.backgroundImageOpacity / 100 }} aria-hidden="true" />}
+        <canvas ref={waterfallCanvas} className="piano-preview-waterfall" aria-hidden="true" />
+        <canvas ref={canvas} className="piano-preview-stage" aria-label="演奏舞台外观与特效预览" role="img" />
+        <canvas ref={effectsCanvas} className="piano-gpu-effects" aria-hidden="true" />
+      </div>
+    </figure>
+  );
 }

@@ -164,7 +164,9 @@ Song
 
 | RU 界面统一与架构重整 | 按 [interface-design.md](interface-design.md) 第 6 节：一个路由；设置页改为单页分区并取代显示 / 设备对话框；歌曲二级页（声部与手别、转调与量化、谱面资料）与自由演奏改用新视觉；舞台工具条合并弹出面板；删除应用菜单栏、旧皮肤、三套“未完成工作”视图与旧样式表；对话框与弹出面板各一种实现；拆分 `useAppModel`；谱面逐行渲染 | 没有界面使用旧样式表（`style.css` 旧段、`dailyTheme.css`、`synthesiaLayout.css`、`instrumentSkins.css`、`productScreens.css`）；每个全局设置只有一个修改位置；全屏缩放正确 | 已完成（2026-11-23）：一个路由与对话框、练习界面 store（zustand）；前端分层（`lib/`、`ui/legacy/`，页面不读应用 Context，`useAppModel` 只是应用层组合根）；设置页单页分区；主界面顶栏 + 双列卡片，歌曲详情为滑出面板；二级页与自由演奏新设计；舞台工具条三个面板；全部对话框为 `ui/Dialog`；`main.tsx` 加载的 9 个旧样式表删除，规则归到组件旁（逐元素核对计算样式不变），共用旧工具类留在 `ui/legacy/legacyBase.css`。Keel 插件“开始练习”直达舞台（`--play`、`locate`）。未做：`legacyBase.css` 与组件旁旧规则中的调色板变量改为语义 token；`--play` 未在真实单实例下实测 |
 
-顺序：RD → RS → RK → RP → RU。RK 依赖 RS 的 `song_summary`。
+| RE 演奏舞台特效 | 用户决定（2026-11-30）：虚拟双手与立体视角默认关闭，不再主推；重点做多种可选的漂亮特效。调研与分批见 [effects-plan.md](effects-plan.md)：新渲染管线（辉光、拖尾）与粒子系统、十种落键特效、音符样式、配色、带实时预览的选择界面 | 设置页可预览并选择全部特效与音符样式；4K 窗口下流畅；减少动画时只保留击键高亮 | 进行中 |
+
+顺序：RD → RS → RK → RP → RU → RE。RK 依赖 RS 的 `song_summary`。
 
 ### 待办（不排期，按需插入）
 

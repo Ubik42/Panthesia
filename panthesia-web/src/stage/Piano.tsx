@@ -318,7 +318,6 @@ export function Piano({
       const { display, previewBars, keyLayout, white, black, geometry } =
         presentation.current;
       const palette = effectPalettes[display.effectsPalette];
-      const performanceStyle = display.effectsPreset === "performance";
       keyboard.configure(display, white, black, geometry, palette.right);
       painted.current = {white,black,geometry};
       const { width, height, dpr } = surface;
@@ -355,6 +354,10 @@ export function Piano({
       const playedStrikes = new Map<number,{velocity:number;identity:string}>();
       const reduced = display.reduceMotion || motion.matches;
       const strength = display.effectsIntensity / 100;
+      // Notes glow with the effects; neon notes glow most, flat notes not at all.
+      const noteGlow = display.effectsEnabled && !reduced && display.noteStyle !== "flat"
+        ? (display.noteStyle === "neon" ? 9 : 5) * strength * (0.4 + display.effectsGlow / 100)
+        : 0;
       const now = performance.now();
       const keyActions: {
         note: LoadedSong["notes"][number];
@@ -598,9 +601,8 @@ export function Piano({
             h,
             fill,
             required ? 1 : inRange ? 0.88 : 0.24,
-            display.effectsEnabled && !reduced && performanceStyle
-              ? 10 * strength
-              : 0,
+            noteGlow,
+            display.noteStyle,
           );
           const action = actions.current(note, position, state.speed);
           const label = productLabel(note.pitch, "note", display, {finger: action?.to ?? note.finger, own: state.mode !== "listen" && ownsPracticeNote(note.part, note.playbackMode, state.hands), ...practiceKeyAt(song.practiceVariant,note.start)});
@@ -635,7 +637,7 @@ export function Piano({
             y = baseline - (start - tick) * pixels,
             h = Math.max(8, (end - start) * pixels);
           const fill = colorFor(note);
-          layer.note(x + 2, y - h, Math.max(2, w - 4), h, fill, 0.34, 0);
+          layer.note(x + 2, y - h, Math.max(2, w - 4), h, fill, 0.34, 0, display.noteStyle);
           const label = productLabel(note.pitch, "note", display, {finger: note.finger, own: state.mode !== "listen" && ownsPracticeNote(note.part, note.playbackMode, state.hands), ...practiceKeyAt(song.practiceVariant,note.start)});
           if (label && w > 10 && h > 16)
             labels.paintLabel(
@@ -672,10 +674,13 @@ export function Piano({
           status: state.status,
           epoch: state.noteEpoch,
           source: `${state.stateOrder?.engineId}:${song?.contentId ?? "free"}:${state.scoreRevision}:${state.mode}:${width}:${height}`,
-          performance: performanceStyle,
+          effect: display.effectStyle,
           strength,
+          density: display.effectsDensity / 100,
           reduced,
           pedal:state.pedal,
+          baseline,
+          geometry: (pitch) => keyLayout.has(pitch) ? geometry(pitch, width) : undefined,
           strikes: [...new Set([...state.pressed, ...playedNotes])]
             .filter((pitch) => keyLayout.has(pitch))
             .map((pitch) => ({
@@ -686,19 +691,13 @@ export function Piano({
                 visualNotes.get(pitch) ?? palette.right,
             })),
         });
-        effects.paint(
-          ctx,
-          now,
-          baseline,
-          width,
-          (pitch) =>
-            keyLayout.has(pitch) ? geometry(pitch, width) : undefined,
-          performanceStyle,
+        effects.paint(ctx, now, width, dpr, {
           strength,
+          glow: (display.effectsGlow / 100) * 1.6,
           reduced,
-          display.effectStyle,
-          dpr,
-        );
+          wave: display.effectsWave,
+          waveColor: palette.glow,
+        });
       } else effects.clear();
       const source = latest.current;
       const activeKey=practiceKeyAt(song?.practiceVariant,position),keyStamp=`${activeKey.tonic}:${activeKey.fifths}:${activeKey.minor}`;

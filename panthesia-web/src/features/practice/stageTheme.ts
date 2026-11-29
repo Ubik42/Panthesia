@@ -67,6 +67,9 @@ export const stageAtmospheres = {
   aurora: "#245a6150",
   ember: "#58372755",
   violet: "#44336055",
+  neon: "#5a234f55",
+  glacier: "#2b465e50",
+  gold: "#5a472455",
 } as const satisfies Record<DisplayPreferences["effectsPalette"], string>;
 
 export const stageInk = {

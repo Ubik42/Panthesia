@@ -1,5 +1,8 @@
 import { rgba, type Rgba } from "./stageTheme";
 import { bindUnitQuad, linkProgram } from "./webglProgram";
+import type { NoteStyle } from "./effects/effectCatalog";
+
+const STYLE: Record<NoteStyle, number> = { classic: 0, neon: 1, glass: 2, gradient: 3, flat: 4 };
 
 export type Backdrop = {
   top: string;
@@ -18,8 +21,8 @@ export interface WaterfallLayer {
   begin(width: number, height: number, baseline: number, dpr: number, backdrop: Backdrop): void;
   /** A filled rectangle; `dash` draws horizontal on/off segments in CSS pixels. */
   rect(x: number, y: number, w: number, h: number, color: string, alpha: number, dash?: readonly [number, number]): void;
-  /** A rounded note body with a soft right edge, a top highlight and an optional outer glow. */
-  note(x: number, top: number, w: number, h: number, color: string, alpha: number, glow: number): void;
+  /** A rounded note body in one of the note styles, with an optional outer glow. */
+  note(x: number, top: number, w: number, h: number, color: string, alpha: number, glow: number, style?: NoteStyle): void;
   end(): void;
   dispose(): void;
 }
@@ -104,17 +107,42 @@ void main(){
   float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
   float cover = clamp(0.5 - d * ratio, 0.0, 1.0);
   float across = local.x / max(1.0, size.x);
-  float body = across < 0.45 ? 1.0 : mix(1.0, 0.69, (across - 0.45) / 0.55);
+  float down = local.y / max(1.0, size.y);
+  float style = params.w;
   vec3 rgb = color.rgb;
-  float shine = step(1.65, local.y) * step(local.y, 2.35) * step(3.0, local.x) * step(local.x, size.x - 3.0);
-  rgb = mix(rgb, vec3(1.0), shine * 0.33);
-  // A dark rim keeps touching notes apart, as in Synthesia.
-  float rim = clamp((d + 1.4) * ratio, 0.0, 1.0) * step(4.0, min(size.x, size.y));
-  rgb = mix(rgb, rgb * 0.32, rim);
-  body = mix(body, 1.0, rim);
+  float body = 1.0;
+  float glowColorMix = 0.0;
+  if (style < 0.5) {
+    // Classic: soft right edge, a top highlight and a dark rim that keeps touching notes apart.
+    body = across < 0.45 ? 1.0 : mix(1.0, 0.69, (across - 0.45) / 0.55);
+    float shine = step(1.65, local.y) * step(local.y, 2.35) * step(3.0, local.x) * step(local.x, size.x - 3.0);
+    rgb = mix(rgb, vec3(1.0), shine * 0.33);
+    float rim = clamp((d + 1.4) * ratio, 0.0, 1.0) * step(4.0, min(size.x, size.y));
+    rgb = mix(rgb, rgb * 0.32, rim);
+    body = mix(body, 1.0, rim);
+  } else if (style < 1.5) {
+    // Neon: a bright tube along the outline, a faint see-through inside.
+    float edge = exp(-pow(max(-d - 1.2, 0.0), 2.0) * 0.35);
+    rgb = mix(rgb * 0.75, mix(rgb, vec3(1.0), 0.45), edge);
+    body = mix(0.18, 1.0, edge);
+    glowColorMix = 0.2;
+  } else if (style < 2.5) {
+    // Glass: clear body with a sheen down the left side and bright top and bottom edges.
+    float sheen = exp(-pow((across - 0.22) * 6.0, 2.0)) * 0.5;
+    float rims = max(exp(-local.y * 0.9), exp(-(size.y - local.y) * 0.9));
+    float sides = exp(-max(-d, 0.0) * 0.8);
+    rgb = mix(rgb, vec3(1.0), clamp(sheen + rims * 0.6 + sides * 0.25, 0.0, 0.8));
+    body = 0.42 + 0.35 * sheen + 0.5 * rims + 0.35 * sides;
+  } else if (style < 3.5) {
+    // Gradient: dim at the top, bright toward the keys (the note's leading edge).
+    float lift = pow(down, 1.6);
+    rgb = mix(rgb * 0.42, mix(rgb, vec3(1.0), 0.32), lift);
+    body = mix(0.7, 1.0, lift);
+  }
   float glow = params.z > 0.0 ? exp(-max(d, 0.0) * max(d, 0.0) / (params.z * params.z * 0.5)) * 0.55 : 0.0;
-  float a = color.a * (cover * body + (1.0 - cover) * glow);
-  fragColor = vec4(rgb * a, a);
+  float a = color.a * clamp(cover * body + (1.0 - cover) * glow, 0.0, 1.0);
+  vec3 lit = mix(rgb, color.rgb, (1.0 - cover) * (1.0 - glowColorMix));
+  fragColor = vec4(lit * a, a);
 }`;
 
 const STRIDE = 12;
@@ -229,8 +257,8 @@ class WaterfallGpu implements WaterfallLayer {
   rect(x: number, y: number, w: number, h: number, color: string, alpha: number, dash?: readonly [number, number]) {
     if (w > 0 && h > 0 && alpha > 0) this.push(x, y, w, h, rgba(color), alpha, 0, 0, dash?.[0] ?? 0, dash?.[1] ?? 0);
   }
-  note(x: number, top: number, w: number, h: number, color: string, alpha: number, glow: number) {
-    if (w > 0 && h > 0 && alpha > 0) this.push(x, top, w, h, rgba(color), alpha, 1, Math.min(5, w / 4, h / 2), glow, 0);
+  note(x: number, top: number, w: number, h: number, color: string, alpha: number, glow: number, style: NoteStyle = "classic") {
+    if (w > 0 && h > 0 && alpha > 0) this.push(x, top, w, h, rgba(color), alpha, 1, Math.min(style === "neon" ? 6 : 5, w / 4, h / 2), glow, STYLE[style]);
   }
   end() {
     const gl = this.gl!;
